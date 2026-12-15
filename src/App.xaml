@@ -156,9 +156,10 @@
           <CheckBox x:Name="ExplorerIntegration" Margin="0,17,0,0" Cursor="Hand"
                     HorizontalAlignment="Center" VerticalContentAlignment="Center"
                     Foreground="#415778" FontSize="13"
-                    ToolTip="Di Windows 11, klik kanan folder lalu pilih Tampilkan opsi lainnya.">
+                    ToolTip="Klik kanan satu folder lalu pilih Kunci folder ini.">
             <TextBlock Margin="5,0,0,0" Text="Tampilkan Kunci di menu klik kanan folder"/>
           </CheckBox>
+          <Button x:Name="Remove" Content="Hapus Kunci" Style="{StaticResource link}" Margin="0,9,0,0" HorizontalAlignment="Center"/>
         </StackPanel>
       </StackPanel>
     </Border>

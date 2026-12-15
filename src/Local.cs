@@ -61,7 +61,7 @@ namespace Kunci
                     throw new IOException("Folder berada di jalur tautan atau sinkronisasi.");
             }
         }
-        public static string PathOf(string input)
+        public static string PathOf(string input, int limit = 195)
         {
             if (String.IsNullOrWhiteSpace(input) || input.Length < 4 || !Char.IsLetter(input[0]) ||
                 input.Substring(1,2) != @":\" || input.IndexOf(':', 2) >= 0)
@@ -70,7 +70,7 @@ namespace Kunci
             var drive = new DriveInfo(p.Substring(0,3));
             if (drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS")
                 throw new IOException("Pilih folder pada drive NTFS lokal.");
-            if (p.Length > 195 || p.Length < 4)
+            if (p.Length > limit || p.Length < 4)
                 throw new IOException("Jalur terlalu panjang atau menunjuk ke akar drive.");
             return p;
         }

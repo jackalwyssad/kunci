@@ -16,6 +16,9 @@ namespace Kunci
         public bool IsOpen { get { return Directory.Exists(Working); } }
         public bool Incomplete { get { return Directory.Exists(Holding); } }
         public bool Saved { get { return File.Exists(IndexPath); } }
+        public Action<string> Track = delegate {};
+        public string CleanupWarning { get; private set; }
+        public bool Restored { get; private set; }
         public Action<string> Progress = delegate {};
         public int Count { get { return entries.Count(x => !x.Directory); } }
         FileStream guard;
@@ -37,7 +40,7 @@ namespace Kunci
         }
         public static Vault FromStore(string folder)
         {
-            folder = Local.PathOf(folder);
+            folder = Local.PathOf(folder, 201);
             if (!folder.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase)) throw Local.Invalid();
             var v = new Vault(folder.Substring(0, folder.Length-6));
             Local.Parents(v.Store);
@@ -103,13 +106,20 @@ namespace Kunci
                 Local.NewDirectory(Data);
                 Local.NewDirectory(Stage);
                 Enter();
-                Save(plan, Source);
+                Save(plan);
                 // Re-derive from the password and read the committed index before moving the original.
                 Crypto.Clear(key);
                 Authenticate(password);
                 EnsureLink();
                 Local.NewDirectory(Holding);
                 Directory.Move(Source, PendingFolder);
+                try { Track(Store); }
+                catch
+                {
+                    // Registration failed before any plaintext was removed.
+                    Directory.Move(PendingFolder, Source);
+                    throw;
+                }
                 File.SetAttributes(Store, File.GetAttributes(Store) | FileAttributes.Hidden);
                 CleanVerified();
             }
@@ -142,11 +152,15 @@ namespace Kunci
             Enter();
             Progress("Memeriksa kata sandi…");
             Authenticate(password);
+            if (Directory.Exists(Source) || File.Exists(Source))
+                throw new IOException("Lokasi asli sudah terisi. Pindahkan dulu item yang ada di " + Source);
             if (IsOpen)
             {
                 Local.Parents(OpenFolder);
                 if (!Directory.Exists(OpenFolder) || Incomplete) throw Local.Invalid();
-                // Resume an already open folder. Never overwrite unsaved edits.
+                // A v0.1 session can contain edits newer than its encrypted snapshot.
+                Local.Plain(OpenFolder);
+                RestoreOriginal(OpenFolder, Working);
                 return;
             }
             CheckSpace(entries.Where(x => !x.Directory && !File.Exists(Local.Child(PendingFolder, x.Name)))
@@ -200,20 +214,105 @@ namespace Kunci
             }
             foreach (var e in entries.Where(x => x.Directory).Reverse())
                 Directory.SetLastWriteTimeUtc(Local.Child(PendingFolder,e.Name), new DateTime(e.Time, DateTimeKind.Utc));
-            Directory.Move(Holding, Working);
+            RestoreOriginal(PendingFolder, Holding);
         }
 
-        public void Relock()
+        bool MatchesSnapshot(string root)
         {
-            if (key == null || guard == null || !IsOpen || Incomplete) throw Local.Invalid();
-            Local.Parents(OpenFolder); Local.Plain(OpenFolder);
-            Local.Parents(Data); Local.Plain(Data); Local.Plain(Stage);
-            Progress("Memeriksa perubahan…");
-            var plan = Scan(OpenFolder);
-            Save(plan, OpenFolder);
-            Directory.Move(Working, Holding);
-            CleanVerified();
+            foreach (var entry in entries)
+            {
+                string path = Local.Child(root, entry.Name);
+                if (!File.Exists(path) && !Directory.Exists(path)) return false;
+                Local.Parents(Path.GetDirectoryName(path));
+                Local.Plain(path);
+                if (entry.Directory)
+                {
+                    if (!Directory.Exists(path)) return false;
+                    continue;
+                }
+                using (var file = Index.Open(path))
+                    if (!Crypto.Same(Local.Hash(file), entry.Digest)) return false;
+            }
+            return true;
         }
+
+        bool OwnLink()
+        {
+            if (!File.Exists(Link)) return false;
+            Local.CheckItem(Link, false);
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+            dynamic shortcut = shell.CreateShortcut(Link);
+            try
+            {
+                return shortcut.Description == "Buka folder dengan Kunci" &&
+                    Local.Paths.Equals((string)shortcut.Arguments, "--open \"" + Store + "\"");
+            }
+            finally
+            {
+                Marshal.FinalReleaseComObject(shortcut);
+                Marshal.FinalReleaseComObject(shell);
+            }
+        }
+
+        void RestoreOriginal(string restored, string container)
+        {
+            Progress("Memeriksa hasil pemulihan…");
+            bool matches = false;
+            try { matches = MatchesSnapshot(restored); }
+            catch (FileNotFoundException) { if (container != Working) throw; }
+            catch (DirectoryNotFoundException) { if (container != Working) throw; }
+            if (!matches && container != Working)
+                throw new IOException("Isi hasil pemulihan berubah. Salinan terenkripsi masih tersimpan.");
+
+            // Same volume rename commits the complete tree. Move never merges with a new destination.
+            Local.Parents(restored);
+            Directory.Move(restored, Source);
+            Restored = true;
+            try
+            {
+                if (OwnLink()) File.Delete(Link);
+                if (!matches)
+                {
+                    CleanupWarning = "Perubahan sesi lama dipulihkan. Cadangan lama tetap ada di " + Store;
+                    return;
+                }
+                RemoveStore(container);
+            }
+            catch (Exception ex)
+            {
+                CleanupWarning = "Folder sudah kembali. Sebagian data Kunci masih ada di " + Store + ". " + ex.Message;
+            }
+        }
+
+        void RemoveStore(string container)
+        {
+            // Delete only the objects listed in this authenticated index. Fail closed
+            // on unexpected contents, including files manually put in the store.
+            Local.Parents(Store);
+            foreach (var dir in new [] { Store, Stage, Data, container }) Local.CheckItem(dir, true);
+            var files = entries.Where(x => !x.Directory).Select(ObjectPath).ToArray();
+            string session = Path.Combine(Store, "Sesi");
+            var known = new HashSet<string>(new[] { Data, Stage, container, IndexPath, session }, Local.Paths);
+            if (Directory.EnumerateFileSystemEntries(Store).Any(x => !known.Contains(x)) ||
+                Directory.EnumerateFileSystemEntries(container).Any() ||
+                Directory.EnumerateFileSystemEntries(Stage).Any() ||
+                !new HashSet<string>(files, Local.Paths).SetEquals(Directory.EnumerateFileSystemEntries(Data)) ||
+                guard.Length != 0)
+                throw new IOException("Ada item tambahan yang perlu diperiksa.");
+            foreach (var path in files) Local.CheckItem(path, false);
+            Local.CheckItem(IndexPath, false);
+            Local.CheckItem(session, false);
+            foreach (var path in files) File.Delete(path);
+            Directory.Delete(Data);
+            Directory.Delete(Stage);
+            Directory.Delete(container);
+            File.Delete(IndexPath);
+            guard.Dispose();
+            guard = null;
+            File.Delete(session);
+            Directory.Delete(Store);
+        }
+
         List<Entry> Scan(string root)
         {
             var list = new List<Entry>();
@@ -249,57 +348,28 @@ namespace Kunci
         }
         int countCache = -1;
         int CountCache { get { return countCache < 0 ? (countCache = Count) : countCache; } }
-        void Save(List<Entry> plan, string root)
+        void Save(List<Entry> plan)
         {
-            var old = entries.Where(x => !x.Directory).ToDictionary(x => x.Name, Local.Paths);
             int index = 0, count = plan.Count(x => !x.Directory);
             foreach (var e in plan.Where(x => !x.Directory))
             {
                 Progress("Mengenkripsi dan memeriksa " + (++index) + " dari " + count + " berkas…");
-                using (var f = Local.Exclusive(Local.Child(root, e.Name)))
+                using (var f = Local.Exclusive(Local.Child(Source, e.Name)))
                 {
                     e.Length = f.Length;
-                    e.Digest = Local.Hash(f);
-                    Entry prior;
-                    if (old.TryGetValue(e.Name, out prior) && Crypto.Same(prior.Digest, e.Digest))
-                        e.Id = prior.Id;
-                    else
+                    using (var output = Index.Create(ObjectPath(e)))
                     {
-                        f.Position = 0;
-                        using (var output = Index.Create(ObjectPath(e)))
-                        {
-                            if (!Crypto.Same(Crypto.Transform(f, output, key, e.Id, e.Length, true, false), e.Digest))
-                                throw new IOException("Berkas berubah saat dibaca.");
-                            output.Flush(true);
-                        }
+                        e.Digest = Crypto.Transform(f, output, key, e.Id, e.Length, true, false);
+                        output.Flush(true);
                     }
                     Verify(e, Stream.Null);
                 }
             }
             var temp = Path.Combine(Store, Guid.NewGuid().ToString("N") + ".tmp");
             Index.Write(temp, Name, plan, key, salt);
-            using (var f = Index.Open(temp))
-            {
-                if (!Crypto.Same(Index.Salt(f), salt)) throw Local.Invalid();
-                var loaded = Index.Read(f, Name, PendingFolder, key);
-                if (loaded.Count != plan.Count) throw Local.Invalid();
-            }
-            if (Saved)
-            {
-                Local.Plain(IndexPath);
-                File.Replace(temp, IndexPath, null);
-            }
-            else File.Move(temp, IndexPath);
+            File.Move(temp, IndexPath);
             entries = plan;
             countCache = count;
-            var keep = new HashSet<Guid>(plan.Select(x => x.Id));
-            foreach (var prior in old.Values)
-                if (!keep.Contains(prior.Id))
-                {
-                    // Only obsolete authenticated object IDs are eligible, never arbitrary directory contents.
-                    string file = ObjectPath(prior);
-                    if (File.Exists(file)) { Local.Plain(file); File.Delete(file); }
-                }
         }
         void CleanVerified()
         {

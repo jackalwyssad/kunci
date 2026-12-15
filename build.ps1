@@ -12,7 +12,8 @@ try {
     if ($LASTEXITCODE) { throw 'Kompilasi ikon gagal.' }
     & '.\.build\Icon.exe'
     if ($LASTEXITCODE) { throw 'Pembuatan ikon gagal.' }
-    $app = @('src\App.cs','src\Picker.cs','src\ExplorerMenu.cs','/resource:src\App.xaml,App.xaml','/resource:src\Folder.xaml,Folder.xaml',
+    $app = @('src\App.cs','src\Picker.cs','src\ExplorerMenu.cs','src\Installation.cs','/r:System.Security.dll',
+       '/resource:src\Remove.ps1,Remove.ps1','/resource:src\App.xaml,App.xaml','/resource:src\Folder.xaml,Folder.xaml',
        '/resource:.build\Kunci.ico,Kunci.ico','/win32icon:.build\Kunci.ico','/win32manifest:src\Kunci.manifest')
     & $compiler @common /target:winexe /out:Kunci.exe @core @app
     if ($LASTEXITCODE) { throw 'Kompilasi aplikasi gagal.' }

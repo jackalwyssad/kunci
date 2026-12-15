@@ -16,7 +16,7 @@
   <a href="https://github.com/jackalwyssad/kunci/releases/latest">Release notes and checksums</a>
 </p>
 
-Kunci encrypts each file in a local folder and puts a padlock shortcut in its place. Double-click the shortcut, enter your password, and edit your files in their usual apps. When you finish, lock the folder again from Kunci.
+Kunci encrypts each file in a local folder and puts a padlock shortcut in its place. Double-click the shortcut and enter your password to restore the folder at its original path. **It stays unlocked until you explicitly lock it again.**
 
 <p align="center">
   <img src="docs/home.png" width="44%" alt="Kunci home screen with the folder picker and right-click menu setting">
@@ -35,18 +35,18 @@ Kunci encrypts each file in a local folder and puts a padlock shortcut in its pl
 2. Create a test folder with a few copies of files. Close those files, then drag the folder into Kunci or choose **Pilih folder** (Select folder).
 3. Enter a unique password of at least 12 characters twice. Confirm that you have a backup and agree to removal of the originals. Click **Kunci folder** (Lock folder).
 4. Wait for **Folder terkunci** (Folder locked). Choose **Tampilkan pintasan** (Show shortcut) and double-click the padlock icon.
-5. Enter your password and click **Buka folder** (Open folder). Edit a file, save it, and close the document.
-6. Click **Kunci kembali** (Lock again) in Kunci and wait for **Folder terkunci**. Unlock the folder once more to check your edit.
+5. Enter your password and click **Buka folder** (Open folder). Kunci verifies the files and opens the restored folder in Explorer. The shortcut and encrypted store disappear after successful cleanup.
+6. Close Kunci and reopen your folder. It behaves like any other Windows folder. To protect it again, right-click it, choose **Kunci folder ini**, and set a password.
 
-**Closing Explorer alone leaves the folder unlocked.** Closing the Kunci window or locking your Windows session triggers a lock attempt. If an app is holding a file open, close it and retry.
+If the original path is occupied, move or rename the conflicting item before retrying. Kunci stops to protect the existing files.
 
 ## Add Kunci to the right-click menu
 
 <img src="docs/explorer.png" width="265" align="right" alt="Kunci folder ini directly below Properties in the Windows 11 context menu">
 
-Open Kunci and check **Tampilkan Kunci di menu klik kanan folder** (Show Kunci in the folder context menu). Right-click one folder and choose **Show more options → Kunci folder ini**. This opens the password form for that folder.
+Open Kunci and check **Tampilkan Kunci di menu klik kanan folder** (Show Kunci in the folder context menu). Right-click one folder and choose **Kunci folder ini** to open the password form.
 
-To show **Kunci folder ini** directly in the **first Windows 11 menu**, as pictured, keep the checkbox enabled and install the optional extension once.
+The checkbox enables the command under **Show more options**. Install the optional extension once to put the command directly in the **first Windows 11 menu**, as pictured. The v0.1 extension also works with v0.2.
 
 1. Download [KunciMenu.msix](https://github.com/jackalwyssad/kunci/releases/latest/download/KunciMenu.msix) from the same release as the app.
 2. Verify the file against the release checksum. Open **Windows PowerShell as administrator** in the directory containing the package.
@@ -58,7 +58,7 @@ Add-AppxPackage -Path .\KunciMenu.msix -AllowUnsigned
 
 The local build is unsigned. Windows requires administrator approval for this extension. The standalone app and classic menu run with regular user permissions.
 
-To hide both commands, clear the checkbox in Kunci. To remove the optional package, open Windows PowerShell and run the following command.
+Clear the checkbox to hide both commands. The optional extension is a separate Windows package. To remove only that package, run the following in Windows PowerShell.
 
 ```powershell
 Get-AppxPackage -Name Kunci.ExplorerMenu | Remove-AppxPackage
@@ -75,18 +75,26 @@ If you lock a folder named `Photos`, Kunci creates two items beside each other.
 | `Photos.lnk` | The shortcut that opens the password prompt. Explorer normally displays it as **Photos**. |
 | `Photos.kunci\` | The hidden folder containing the encrypted index and file data. Keep this entire folder with its original name. |
 
-**Back up a locked folder.** In Explorer, enable **View → Show → Hidden items**. Copy the entire `Photos.kunci` folder to a separate location while it is locked. A shortcut alone contains no data. Test the backup by opening a copy on a local NTFS drive.
+**Back up a locked folder.** In Explorer, enable **View → Show → Hidden items**. Copy the entire `Photos.kunci` folder to a separate location while it is locked. A shortcut alone contains no data. Test a copy of the backup in a separate location. Unlocking converts that copy into a normal folder.
 
-**Recover a missing shortcut.** Choose **Cari folder terkunci** (Find locked folder), select the directory containing `Photos.kunci`, and enter your password. Kunci recreates a missing shortcut. If you moved the executable, remove only the broken `.lnk` first, then enable the menu again from the new location.
+**Open a folder with a missing shortcut.** Choose **Cari folder terkunci** (Find locked folder), select the directory containing `Photos.kunci`, and enter your password. If you moved the executable, remove only the broken `.lnk` first, then enable the menu again from the new location.
 
-**Resume after an interruption.** If Windows or Kunci stopped during a session, ordinary files may remain in `Terbuka`, `Transisi`, or `Sementara`. Reopen the shortcut, verify your files, and lock again. If recovery reports a conflict, preserve a copy of the entire store and any open files before resolving it.
+**Resume after an interruption.** If Windows or Kunci stops during a file operation, ordinary files may remain in `Transisi` or `Sementara`. Reopen the shortcut with the same password. If Kunci reports conflicting files or incomplete cleanup, preserve the entire store and restored folder before resolving the conflict.
 
-**Return to a regular folder.** Unlock, copy the contents to a new folder outside the store, verify the copy, and relock the original. The exported copy is readable without Kunci.
+**Upgrade from v0.1.** Save your work and close the old Kunci window to finish its session. Replace the executable at the same location. Open the shortcut with your existing password. If an interrupted v0.1 session contains edits, Kunci preserves the old encrypted snapshot when the contents differ.
+
+## Uninstall Kunci
+
+Choose **Hapus Kunci** (Uninstall Kunci) on the home screen or select **Kunci** in Windows **Settings → Apps → Installed apps** after enabling the menu or locking your first folder. Kunci asks for each recorded folder's password and restores it before offering the final removal confirmation. Each successful restore takes effect immediately, even if you cancel later.
+
+Kunci saves folder paths for the current Windows account using Windows data protection (DPAPI). Keep locked folders at their original paths and reconnect any missing drives before uninstalling. Manually open older v0.1 folders and copies that were never registered on this account. The uninstaller removes the executable and disables its folder menu. The optional Explorer package has its own removal command above.
+
+Directly deleting the portable executable bypasses this workflow. Encrypted folders still require the password. Download Kunci again and use **Cari folder terkunci** to restore them.
 
 ## Security and limits
 
 - **While locked**, AES-256-GCM protects file contents and the index containing filenames and folder structure. The top-level name, approximate sizes, and object count remain visible. Anyone with delete permission can still destroy the encrypted files.
-- **While unlocked**, the entire working copy is readable under `Photos.kunci\Terbuka\Photos` by anyone with Windows access to that location. Other apps may retain previews, temporary files, or backups. Normal deletion does not securely erase old disk contents.
+- **After unlocking**, anyone with Windows access to the restored folder can read the files. Closing Kunci or locking your Windows session leaves the folder unlocked. Other apps may retain temporary copies. Normal deletion does not securely erase old disk contents.
 - **Format v1** uses Windows CNG, PBKDF2-HMAC-SHA256 with 600,000 iterations and a random 32-byte salt, per-object keys derived with HMAC-SHA256, and authenticated blocks up to 1 MiB. This early release has not had an independent security audit.
 - **Storage** requires a fixed local NTFS drive and enough free space for another copy of your files plus metadata. Use a private folder outside cloud sync. Unlocking reads the whole folder.
 - **Compatibility** excludes links, system files, read-only files, files in use, and extra NTFS streams such as download-origin metadata. The limits are 200,000 entries, a 32 MiB index, and 243 characters per working path. Kunci preserves names, contents, structure, and modification times. Custom NTFS permissions, creation times, and display attributes may change.

@@ -71,44 +71,56 @@ namespace Kunci
                 }
                 using (var v = Vault.FromStore(store))
                     Check(Fails<CryptographicException>(() => v.Unlock("x")) && !v.IsOpen && !v.Incomplete, "sandi salah tanpa salinan");
+                Directory.CreateDirectory(source);
+                File.WriteAllText(Path.Combine(source, "other.txt"), "unrelated");
+                using (var v = Vault.FromStore(store))
+                    Check(Fails<IOException>(() => v.Unlock(secret)) && File.ReadAllText(Path.Combine(source,"other.txt")) == "unrelated" && v.Saved,
+                        "lokasi sudah terisi tidak ditimpa");
+                File.Delete(Path.Combine(source,"other.txt"));
+                Directory.Delete(source);
                 using (var v = Vault.FromStore(store))
                 {
                     v.Unlock(secret);
-                    Check(File.ReadAllText(Path.Combine(v.OpenFolder,file)) == text, "buka isi dan nama Unicode");
-                    Check(File.ReadAllBytes(Path.Combine(v.OpenFolder,"besar.mp4")).SequenceEqual(large), "GCM beberapa blok");
-                    Check(Directory.Exists(Path.Combine(v.OpenFolder, "Sub","Folder kosong")) &&
-                        new FileInfo(Path.Combine(v.OpenFolder,"kosong")).Length == 0, "folder dan file kosong");
-                    using (var other = Vault.FromStore(store))
-                        Check(Fails<IOException>(() => other.Unlock(secret)), "dua sesi ditolak");
-                    File.WriteAllText(Path.Combine(v.OpenFolder,file),"diubah");
-                    File.WriteAllText(Path.Combine(v.OpenFolder,"baru.txt"),"baru");
-                    File.Delete(Path.Combine(v.OpenFolder,"kosong"));
+                    Check(v.Restored && String.IsNullOrEmpty(v.CleanupWarning) && !File.Exists(v.Link) &&
+                        !Directory.Exists(store), "kembali ke lokasi asli tanpa sisa " + v.CleanupWarning);
+                    Check(File.ReadAllText(Path.Combine(source,file)) == text, "buka isi dan nama Unicode");
+                    Check(File.ReadAllBytes(Path.Combine(source,"besar.mp4")).SequenceEqual(large), "GCM beberapa blok");
+                    Check(Directory.Exists(Path.Combine(source, "Sub","Folder kosong")) &&
+                        new FileInfo(Path.Combine(source,"kosong")).Length == 0, "folder dan file kosong");
                 }
+                File.WriteAllText(Path.Combine(source,file),"diubah");
+                File.WriteAllText(Path.Combine(source,"baru.txt"),"baru");
+                File.Delete(Path.Combine(source,"kosong"));
+                Check(Directory.Exists(source) && !Directory.Exists(store), "menutup aplikasi tidak mengunci");
+                using (var v = new Vault(source)) v.Create(secret);
                 using (var v = Vault.FromStore(store))
                 {
+                    Directory.CreateDirectory(v.PendingFolder);
+                    File.WriteAllText(Path.Combine(v.PendingFolder,"baru.txt"),"baru");
                     v.Unlock(secret);
-                    Check(File.ReadAllText(Path.Combine(v.OpenFolder,file)) == "diubah","lanjut sesi terputus");
-                    using (var held = File.OpenRead(Path.Combine(v.OpenFolder,file)))
-                        Check(Fails<IOException>(v.Relock) && v.IsOpen, "gagal kunci kalau file sibuk");
-                    v.Relock();
-                    Check(!v.IsOpen && !v.Incomplete && !Directory.EnumerateFileSystemEntries(v.Stage).Any(), "kunci kembali");
-                }
-                using (var v = Vault.FromStore(store))
-                {
-                    v.Unlock(secret);
-                    Check(!File.Exists(Path.Combine(v.OpenFolder,"kosong")) &&
-                        File.ReadAllText(Path.Combine(v.OpenFolder,"baru.txt")) == "baru" &&
-                        File.ReadAllText(Path.Combine(v.OpenFolder,file)) == "diubah", "tambah, edit, hapus");
-                    Directory.Move(v.Working, v.Holding);
-                    File.Delete(Path.Combine(v.PendingFolder,"baru.txt"));
-                }
-                using (var v = Vault.FromStore(store))
-                {
-                    v.Unlock(secret);
-                    Check(!v.Incomplete && File.ReadAllText(Path.Combine(v.OpenFolder,"baru.txt")) == "baru",
+                    Check(!v.Incomplete && File.ReadAllText(Path.Combine(source,"baru.txt")) == "baru",
                         "pemulihan setelah transisi terputus");
-                    v.Relock();
-                    var bin = Directory.GetFiles(v.Data).OrderByDescending(x => new FileInfo(x).Length).First();
+                    Check(!File.Exists(Path.Combine(source,"kosong")) &&
+                        File.ReadAllText(Path.Combine(source,file)) == "diubah", "kunci manual setelah edit");
+                }
+                using (var v = new Vault(source)) v.Create(secret);
+                using (var v = Vault.FromStore(store))
+                {
+                    File.Delete(v.Link);
+                    File.WriteAllText(v.Link, "unrelated");
+                    File.WriteAllText(Path.Combine(store,"unexpected.txt"),"unrelated");
+                    v.Unlock(secret);
+                    Check(v.Restored && v.Saved && v.CleanupWarning != null &&
+                        File.ReadAllText(v.Link) == "unrelated" && File.ReadAllText(Path.Combine(store,"unexpected.txt")) == "unrelated",
+                        "item tambahan dan pintasan lain tetap aman");
+                }
+                var damaged = Path.Combine(home, "Corrupt");
+                Directory.CreateDirectory(damaged);
+                File.WriteAllBytes(Path.Combine(damaged,"file.bin"), large);
+                using (var v = new Vault(damaged))
+                {
+                    v.Create(secret);
+                    var bin = Directory.GetFiles(v.Data).Single();
                     using (var f = File.Open(bin,FileMode.Open,FileAccess.ReadWrite))
                     {
                         f.Position = 6;
@@ -116,8 +128,8 @@ namespace Kunci
                         f.Position--; f.WriteByte((byte)(b ^ 1));
                     }
                 }
-                using (var v = Vault.FromStore(store))
-                    Check(Fails<CryptographicException>(() => v.Unlock(secret)) && !v.IsOpen && !v.Incomplete,
+                using (var v = Vault.FromStore(damaged + ".kunci"))
+                    Check(Fails<CryptographicException>(() => v.Unlock(secret)) && !Directory.Exists(damaged) && !v.Incomplete,
                         "data yang diubah ditolak sebelum pemulihan berkas");
                 var empty = Path.Combine(home,"Kosong");
                 Directory.CreateDirectory(empty);
@@ -125,8 +137,7 @@ namespace Kunci
                 using (var v = Vault.FromStore(empty + ".kunci"))
                 {
                     v.Unlock(secret);
-                    Check(Directory.Exists(v.OpenFolder) && v.Count == 0, "folder kosong siap diisi");
-                    v.Relock();
+                    Check(Directory.Exists(empty) && v.Count == 0 && !Directory.Exists(v.Store), "folder kosong siap diisi");
                 }
                 Console.WriteLine(checks + " checks passed");
                 return 0;
