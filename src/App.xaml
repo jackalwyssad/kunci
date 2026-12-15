@@ -134,7 +134,7 @@
                  BorderBrush="#D8E1F0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate>
-              <TextBlock Text="{Binding}" Margin="9,8" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+              <TextBlock Text="{Binding}" ToolTip="{Binding}" Margin="9,8" FontWeight="SemiBold" TextWrapping="Wrap"/>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

@@ -36,7 +36,7 @@ namespace Kunci
                     throw new IOException("Another application is registered under this name.");
                 key.SetValue("Owner", Product);
                 key.SetValue("DisplayName", "Kunci");
-                key.SetValue("DisplayVersion", "0.4.0");
+                key.SetValue("DisplayVersion", "0.5.0");
                 key.SetValue("DisplayIcon", "\"" + exe + "\",0");
                 key.SetValue("UninstallString", Command);
                 key.SetValue("NoModify", 1);
@@ -72,7 +72,10 @@ namespace Kunci
                     var bytes = key.GetValue(name) as byte[];
                     if (bytes == null) throw Local.Invalid();
                     string path = Encoding.UTF8.GetString(ProtectedData.Unprotect(bytes, null, DataProtectionScope.CurrentUser));
-                    if (Id(path) != name || !path.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase))
+                    // v0.5 records the original path. Older entries point to an
+                    // adjacent *.kunci directory. A disconnected drive is still pending.
+                    if (Id(path) != name || path.Length < 4 || !Char.IsLetter(path[0]) ||
+                        path.Substring(1, 2) != @":\" || !Local.Paths.Equals(Path.GetFullPath(path), path))
                         throw Local.Invalid();
                     paths.Add(path);
                 }

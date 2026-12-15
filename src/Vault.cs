@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Kunci
 {
@@ -13,10 +14,17 @@ namespace Kunci
         const string ShortcutDescription = "Unlock folder with Kunci";
         // Versions 0.1 and 0.2 used this description to identify their shortcuts.
         const string LegacyShortcutDescription = "Buka folder dengan Kunci";
+        internal static string StorageRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Kunci\Vaults");
+        readonly bool legacy;
         public readonly string Source, Store, Link, Name, Data, Working, Holding, Stage, IndexPath;
+        // New shortcuts and protected catalog entries carry the original path.
+        // The old adjacent layout always used the full *.kunci directory path.
+        public string Reference { get { return legacy ? Store : Source; } }
+        public string BackupId { get { return legacy ? null : Path.GetFileName(Store); } }
         public string OpenFolder { get { return Path.Combine(Working, Name); } }
-        public string PendingFolder { get { return Path.Combine(Holding, Name); } }
-        public bool IsOpen { get { return Directory.Exists(Working); } }
+        public string PendingFolder { get { return Path.Combine(Holding, legacy ? Name : "Files"); } }
+        public bool IsOpen { get { return legacy && Directory.Exists(Working); } }
         public bool Incomplete { get { return Directory.Exists(Holding); } }
         public bool Saved { get { return File.Exists(IndexPath); } }
         public Action<string> Track = delegate {};
@@ -28,24 +36,49 @@ namespace Kunci
         byte[] key, salt;
         List<Entry> entries = new List<Entry>();
 
-        public Vault(string source)
+        static string StorageId(string source)
         {
+            using (var hash = SHA256.Create())
+                return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(source.ToUpperInvariant())), 0, 16)
+                    .Replace("-", "").ToLowerInvariant();
+        }
+
+        public Vault(string source) : this(source, false) {}
+        Vault(string source, bool adjacent)
+        {
+            legacy = adjacent;
             Source = Local.PathOf(source);
             Name = Path.GetFileName(Source);
-            Store = Source + ".kunci";
+            string id = StorageId(Source);
+            Store = legacy ? Source + ".kunci" : Local.PathOf(Path.Combine(StorageRoot, id), 201);
             Link = Source + ".lnk";
             IndexPath = Path.Combine(Store, Header);
             Data = Path.Combine(Store, "Data");
             Stage = Path.Combine(Store, "Sementara");
             Working = Path.Combine(Store, "Terbuka");
-            Holding = Path.Combine(Store, "Transisi");
-            Local.Child(Holding, Name);
+            // Directory.Move must stay on the original volume even when AppData
+            // is on C: and the user picked a folder on another NTFS drive.
+            bool sameVolume = Local.Paths.Equals(Path.GetPathRoot(Source), Path.GetPathRoot(Store));
+            Holding = legacy ? Path.Combine(Store, "Transisi") : sameVolume ? Path.Combine(Store, "Work") :
+                Path.Combine(Path.GetDirectoryName(Source), ".Kunci-" + id.Substring(0, 16) + ".tmp");
+            Local.Child(Holding, legacy ? Name : "Files");
+            if (!legacy) Local.Child(Holding, Guid.Empty.ToString("N") + ".part");
+        }
+        public static Vault FromReference(string path)
+        {
+            if (path.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase)) return FromStore(path);
+            return CheckSaved(new Vault(path));
         }
         public static Vault FromStore(string folder)
         {
             folder = Local.PathOf(folder, 201);
             if (!folder.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase)) throw Local.Invalid();
-            var v = new Vault(folder.Substring(0, folder.Length-6));
+            return CheckSaved(new Vault(folder.Substring(0, folder.Length-6), true));
+        }
+        static Vault CheckSaved(Vault v)
+        {
+            if (!Directory.Exists(v.Store))
+                throw new IOException("The encrypted data for this folder is missing. Check the drive and your backup.\n" + v.Source);
             Local.Parents(v.Store);
             Local.Plain(v.Store);
             if (!v.Saved) throw Local.Invalid();
@@ -64,17 +97,17 @@ namespace Kunci
                 throw new IOException("This folder is in use. Check other Kunci windows.");
             }
         }
-        static void MakeLink(string link, string folder)
+        static void MakeLink(string link, string reference)
         {
             var type = Type.GetTypeFromProgID("WScript.Shell", true);
             dynamic shell = Activator.CreateInstance(type);
-            string temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".lnk");
+            string temp = Path.Combine(Path.GetDirectoryName(link), Guid.NewGuid().ToString("N") + ".lnk");
             dynamic shortcut = shell.CreateShortcut(temp);
             try
             {
                 var exe = System.Reflection.Assembly.GetEntryAssembly().Location;
                 shortcut.TargetPath = exe;
-                shortcut.Arguments = "--open \"" + folder + "\"";
+                shortcut.Arguments = "--open \"" + reference + "\"";
                 shortcut.WorkingDirectory = Path.GetDirectoryName(exe);
                 shortcut.IconLocation = exe + ",0";
                 shortcut.Description = ShortcutDescription;
@@ -85,25 +118,38 @@ namespace Kunci
             {
                 Marshal.FinalReleaseComObject(shortcut);
                 Marshal.FinalReleaseComObject(shell);
+                if (File.Exists(temp)) File.Delete(temp);
             }
         }
         public void EnsureLink()
         {
-            if (!File.Exists(Link)) MakeLink(Link, Store);
+            if (!File.Exists(Link)) MakeLink(Link, Reference);
         }
         public void Create(string password)
         {
             Local.AllowSource(Source);
+            if (legacy || Local.Within(Source, StorageRoot) || Local.Within(StorageRoot, Source))
+                throw new IOException("Choose a personal folder outside Kunci’s data directory.");
             if (String.IsNullOrWhiteSpace(password) || password.Length < 12)
                 throw new IOException("Use at least 12 characters.");
-            if (Directory.Exists(Store) || File.Exists(Store) || File.Exists(Link) || Directory.Exists(Link))
+            if (Directory.Exists(Store) || File.Exists(Store) || File.Exists(Link) || Directory.Exists(Link) ||
+                Directory.Exists(Source + ".kunci") || File.Exists(Source + ".kunci") ||
+                Directory.Exists(Holding) || File.Exists(Holding))
                 throw new IOException("A folder or shortcut already uses this name. Choose another name.");
             Progress("Checking folder…");
             var plan = Scan(Source);
-            CheckSpace(plan.Sum(x => x.Length));
+            CheckSpace(Store, plan.Sum(x => x.Length));
             salt = Crypto.Random(32);
             key = Crypto.Derive(password, salt);
+            var appData = Path.GetDirectoryName(StorageRoot);
+            Local.Parents(Path.GetDirectoryName(appData));
+            if (!Directory.Exists(appData)) Local.NewDirectory(appData);
+            Local.CheckItem(appData, true);
+            if (!Directory.Exists(StorageRoot)) Local.NewDirectory(StorageRoot);
+            Local.Parents(StorageRoot);
+            Local.CheckItem(StorageRoot, true);
             Local.NewDirectory(Store);
+            bool linked = false, workspace = false, moved = false;
             try
             {
                 Local.NewDirectory(Data);
@@ -113,33 +159,46 @@ namespace Kunci
                 // Re-derive from the password and read the committed index before moving the original.
                 Crypto.Clear(key);
                 Authenticate(password);
-                EnsureLink();
+                MakeLink(Link, Reference);
+                linked = true;
                 Local.NewDirectory(Holding);
+                workspace = true;
+                Local.Parents(Holding);
                 Directory.Move(Source, PendingFolder);
-                try { Track(Store); }
+                moved = true;
+                try { Track(Reference); }
                 catch
                 {
                     // Registration failed before any plaintext was removed.
                     Directory.Move(PendingFolder, Source);
+                    moved = false;
                     throw;
                 }
-                File.SetAttributes(Store, File.GetAttributes(Store) | FileAttributes.Hidden);
                 CleanVerified();
             }
             catch
             {
-                // Never clean up the user's source on a failed import. Expose any
-                // incomplete store if it has no valid shortcut yet.
-                if (Directory.Exists(Source) && Directory.Exists(Store))
-                    File.SetAttributes(Store, File.GetAttributes(Store) & ~FileAttributes.Hidden);
+                // Before the move, or after a successful rollback, the original
+                // is still authoritative. Preserve the failed import separately
+                // so that its deterministic ID will not block the next attempt.
+                if (!moved && Directory.Exists(Source))
+                {
+                    if (linked && OwnLink()) File.Delete(Link);
+                    if (workspace && !Directory.EnumerateFileSystemEntries(Holding).Any())
+                        Directory.Delete(Holding);
+                    if (guard != null) { guard.Dispose(); guard = null; }
+                    var failed = Store + "-incomplete-" + Guid.NewGuid().ToString("N").Substring(0,8);
+                    Directory.Move(Store, failed);
+                }
                 throw;
             }
         }
-        void CheckSpace(long needed)
+        static void CheckSpace(string path, long needed)
         {
-            long available = new DriveInfo(Path.GetPathRoot(Store)).AvailableFreeSpace;
+            var drive = new DriveInfo(Path.GetPathRoot(path));
+            long available = drive.AvailableFreeSpace;
             if (needed > available - 1024*1024)
-                throw new IOException("Free up at least as much disk space as the size of the folder.");
+                throw new IOException("Free up at least as much space as the size of the folder on drive " + drive.Name);
         }
         void Authenticate(string password)
         {
@@ -155,6 +214,9 @@ namespace Kunci
             Enter();
             Progress("Checking password…");
             Authenticate(password);
+            string parent = Path.GetDirectoryName(Source);
+            if (!Directory.Exists(parent)) throw new IOException("Restore the original parent folder first.\n" + parent);
+            Local.Parents(parent);
             if (Directory.Exists(Source) || File.Exists(Source))
                 throw new IOException("The original location is occupied. Move the existing item at " + Source + " before trying again.");
             if (IsOpen)
@@ -166,7 +228,7 @@ namespace Kunci
                 RestoreOriginal(OpenFolder, Working);
                 return;
             }
-            CheckSpace(entries.Where(x => !x.Directory && !File.Exists(Local.Child(PendingFolder, x.Name)))
+            CheckSpace(Source, entries.Where(x => !x.Directory && !File.Exists(Local.Child(PendingFolder, x.Name)))
                 .Sum(x => x.Length));
             // A damaged object must not leave a newly opened subset on disk.
             int verified = 0;
@@ -200,7 +262,7 @@ namespace Kunci
                             throw new IOException("This copy differs from the encrypted file. Save it elsewhere before continuing.\n" + p);
                     continue;
                 }
-                string part = Path.Combine(Stage, e.Id.ToString("N") + ".part");
+                string part = Path.Combine(legacy ? Stage : Holding, e.Id.ToString("N") + ".part");
                 if (File.Exists(part))
                 {
                     using (var f = Index.Open(part))
@@ -222,6 +284,7 @@ namespace Kunci
 
         bool MatchesSnapshot(string root)
         {
+            int seen = Directory.EnumerateFileSystemEntries(root).Count();
             foreach (var entry in entries)
             {
                 string path = Local.Child(root, entry.Name);
@@ -231,12 +294,13 @@ namespace Kunci
                 if (entry.Directory)
                 {
                     if (!Directory.Exists(path)) return false;
+                    seen += Directory.EnumerateFileSystemEntries(path).Count();
                     continue;
                 }
                 using (var file = Index.Open(path))
                     if (!Crypto.Same(Local.Hash(file), entry.Digest)) return false;
             }
-            return true;
+            return seen == entries.Count;
         }
 
         bool OwnLink()
@@ -249,7 +313,7 @@ namespace Kunci
             {
                 string description = shortcut.Description;
                 return (description == ShortcutDescription || description == LegacyShortcutDescription) &&
-                    Local.Paths.Equals((string)shortcut.Arguments, "--open \"" + Store + "\"");
+                    Local.Paths.Equals((string)shortcut.Arguments, "--open \"" + Reference + "\"");
             }
             finally
             {
@@ -270,6 +334,7 @@ namespace Kunci
 
             // Same volume rename commits the complete tree. Move never merges with a new destination.
             Local.Parents(restored);
+            Local.Parents(Path.GetDirectoryName(Source));
             Directory.Move(restored, Source);
             Restored = true;
             try
@@ -296,7 +361,8 @@ namespace Kunci
             foreach (var dir in new [] { Store, Stage, Data, container }) Local.CheckItem(dir, true);
             var files = entries.Where(x => !x.Directory).Select(ObjectPath).ToArray();
             string session = Path.Combine(Store, "Sesi");
-            var known = new HashSet<string>(new[] { Data, Stage, container, IndexPath, session }, Local.Paths);
+            var known = new HashSet<string>(new[] { Data, Stage, IndexPath, session }, Local.Paths);
+            if (Local.Within(container, Store)) known.Add(container);
             if (Directory.EnumerateFileSystemEntries(Store).Any(x => !known.Contains(x)) ||
                 Directory.EnumerateFileSystemEntries(container).Any() ||
                 Directory.EnumerateFileSystemEntries(Stage).Any() ||
@@ -330,7 +396,7 @@ namespace Kunci
                 {
                     string relative = p.Substring(root.Length+1);
                     Local.Child(PendingFolder, relative);
-                    Local.Child(OpenFolder, relative);
+                    Local.Child(Source, relative);
                     Local.Plain(p);
                     bool dir = Directory.Exists(p);
                     if (dir) todo.Push(p);

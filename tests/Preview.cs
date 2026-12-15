@@ -68,6 +68,7 @@ namespace Kunci
                 app.Select(demo, true); Render(app,"Create");
                 app.Select(demo, false); Render(app,"Open");
                 var temp = Path.GetFullPath(@".build\ui-" + Guid.NewGuid().ToString("N"));
+                Vault.StorageRoot = Path.Combine(temp, "Kunci", "Vaults");
                 var path = Path.Combine(temp,"Personal files");
                 Directory.CreateDirectory(path);
                 try
@@ -76,10 +77,18 @@ namespace Kunci
                     string pass = Guid.NewGuid().ToString("N");
                     app.Select(new Vault(path),true);
                     Submit(app,pass,true,"Folder locked"); Render(app,"Done");
-                    app.Select(Vault.FromStore(path + ".kunci"),false);
+                    if (registration.Pending().Count != 1 || registration.Pending()[0] != path ||
+                        Directory.Exists(path + ".kunci")) throw new Exception("Unexpected catalog or storage location.");
+                    File.Delete(path + ".lnk");
+                    app.Home();
+                    app.Find();
+                    ((Button)app.Window.FindName("Primary")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (((TextBlock)app.Window.FindName("FolderPath")).Text != path)
+                        throw new Exception("Missing shortcut recovery failed.");
                     Submit(app,pass,false,"Folder unlocked"); Render(app,"Active");
                     if (File.ReadAllText(Path.Combine(explored,"sample.txt")) != "sample") throw new Exception("Unexpected folder.");
-                    if (!Local.Paths.Equals(path, explored) || Directory.Exists(path + ".kunci") || File.Exists(path + ".lnk"))
+                    if (!Local.Paths.Equals(path, explored) || Directory.Exists(path + ".kunci") || File.Exists(path + ".lnk") ||
+                        Directory.GetDirectories(Vault.StorageRoot).Length != 0 || registration.Pending().Count != 0)
                         throw new Exception("Could not restore the original folder path.");
                     app.Home();
                     if (!File.Exists(Path.Combine(path,"sample.txt"))) throw new Exception("Folder was locked again.");

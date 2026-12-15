@@ -40,10 +40,14 @@ namespace Kunci
                 Console.WriteLine(installed ? "OK   Explorer opened the password prompt for the correct folder without changing it"
                     : "OK   --folder opened the prompt without changing data (menu not installed here)");
                 string path;
+                string pass = Guid.NewGuid().ToString("N");
                 using (var v = new Vault(folder))
                 {
-                    v.Create(Guid.NewGuid().ToString("N"));
+                    v.Create(pass);
                     path = v.Link;
+                    if (Directory.GetFileSystemEntries(baseDir).Length != 1 || !File.Exists(path) ||
+                        !Local.Within(v.Store, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
+                        throw new Exception("The original location must contain only the shortcut.");
                 }
                 dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
                 dynamic link = shell.CreateShortcut(path);
@@ -51,7 +55,11 @@ namespace Kunci
                 link.WorkingDirectory = Path.GetDirectoryName(exe);
                 link.Save();
 
-                VerifyPrompt(new ProcessStartInfo(path) { UseShellExecute = true }, exe, "Unlock folder", path);
+                try { VerifyPrompt(new ProcessStartInfo(path) { UseShellExecute = true }, exe, "Unlock folder", folder); }
+                finally { using (var v = Vault.FromReference(folder)) v.Unlock(pass); }
+                if (Directory.GetFileSystemEntries(baseDir).Length != 1 ||
+                    File.ReadAllText(Path.Combine(folder,"contoh.txt")) != "uji")
+                    throw new Exception("Failed to restore the sample from local app data.");
                 Console.WriteLine("OK   Windows shortcut opened Kunci.exe, password prompt verified");
                 return 0;
             }

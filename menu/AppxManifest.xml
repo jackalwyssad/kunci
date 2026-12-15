@@ -7,7 +7,7 @@
  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap">
-  <Identity Name="Kunci.ExplorerMenu" Publisher="CN=Kunci, OID.2.25.311729368913984317654407730594956997722=1" ProcessorArchitecture="x64" Version="0.4.0.0"/>
+  <Identity Name="Kunci.ExplorerMenu" Publisher="CN=Kunci, OID.2.25.311729368913984317654407730594956997722=1" ProcessorArchitecture="x64" Version="0.5.0.0"/>
   <Properties>
     <DisplayName>Kunci Explorer Menu</DisplayName>
     <PublisherDisplayName>Kunci</PublisherDisplayName>

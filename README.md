@@ -16,12 +16,12 @@
   <a href="https://github.com/jackalwyssad/kunci/releases/latest">Release notes and checksums</a>
 </p>
 
-Kunci encrypts each file in a local folder and puts a padlock shortcut in its place. Double-click the shortcut and enter your password to restore the folder at its original path. **It stays unlocked until you explicitly lock it again.**
+Kunci encrypts each file in a local folder and stores the encrypted data in your Windows profile. Only a padlock shortcut remains in the original location, even when Explorer shows hidden items. Double-click the shortcut and enter your password to restore the folder at its original path. **It stays unlocked until you explicitly lock it again.**
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.3.0/docs/home.png" width="44%" alt="Lock a folder in Kunci using Select folder or drag and drop">
+  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.5.0/docs/home.png" width="44%" alt="Lock a folder in Kunci using Select folder or drag and drop">
   &nbsp;
-  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.3.0/docs/unlock.png" width="44%" alt="Unlock folder prompt for Travel photos with a password field">
+  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.5.0/docs/unlock.png" width="44%" alt="Unlock folder prompt for Travel photos with a password field">
 </p>
 
 **Windows 11 x64** · Local NTFS drives · .NET Framework 4.8 · English interface
@@ -34,7 +34,7 @@ Kunci encrypts each file in a local folder and puts a padlock shortcut in its pl
 
 Kunci opens automatically when setup finishes. You can close it and open a locked folder later by double-clicking its padlock shortcut. You can also launch **Kunci** from Start. No terminal commands, background service or startup task are needed.
 
-Setup installs the app for your Windows account in `%LOCALAPPDATA%\Programs\Kunci`. If you skip the extension, run setup again whenever you want to add it.
+Setup installs the app for your Windows account in `%LOCALAPPDATA%\Programs\Kunci`. If you skip the extension, run setup again whenever you want to add it. An existing v0.4 Explorer extension works with this version.
 
 > [!NOTE]
 > This early release is unsigned. Windows may warn about an unknown publisher. The optional extension uses Microsoft's [unsigned MSIX testing feature](https://learn.microsoft.com/en-us/windows/msix/package/unsigned-package). Check the [release checksums](https://github.com/jackalwyssad/kunci/releases/latest/download/SHA256SUMS.txt) before installing.
@@ -54,7 +54,7 @@ If the original path is occupied, move or rename the conflicting item before ret
 
 ## Add Kunci to the right-click menu
 
-<img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.3.0/docs/explorer.png" width="265" align="right" alt="Lock with Kunci directly below Properties in the Windows 11 context menu">
+<img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.5.0/docs/explorer.png" width="265" align="right" alt="Lock with Kunci directly below Properties in the Windows 11 context menu">
 
 Right-click one local folder and choose **Lock with Kunci**. Kunci opens the password form for that folder. The app can be closed when you do this.
 
@@ -68,35 +68,42 @@ Right-click one local folder and choose **Lock with Kunci**. Kunci opens the pas
 
 ## Where your files live
 
-If you lock a folder named `Photos`, Kunci creates two items beside each other.
+For folders locked with v0.5 or later, the original location contains only the padlock shortcut after a successful lock. For example, locking `D:\Personal\Photos` leaves `Photos.lnk` in `D:\Personal`. Double-clicking it prompts for the password. Unlocking restores `D:\Personal\Photos` and removes the shortcut and encrypted data after verification.
 
-| Item | Purpose |
-| --- | --- |
-| `Photos.lnk` | The shortcut that opens the password prompt. Explorer normally displays it as **Photos**. |
-| `Photos.kunci\` | The hidden folder containing the encrypted index and file data. Keep this entire folder with its original name. |
+Kunci stores encrypted files in `%LOCALAPPDATA%\Kunci\Vaults\<backup-id>`. Each location has a different ID, even if two folders share a name. This is persistent data. **Keep it intact.** A shortcut alone cannot restore your files. Copying the shortcut to another PC or moving the original drive does not transfer the encrypted data.
 
-**Back up a locked folder.** In Explorer, enable **View → Show → Hidden items**. Copy the entire `Photos.kunci` folder to a separate location while it is locked. A shortcut alone contains no data. Test a copy of the backup in a separate location. Unlocking converts that copy into a normal folder.
+Anyone with access to your Windows account can still find or delete these files. Encryption protects their contents. The shortcut reveals the original folder name and path.
 
-**Open a folder with a missing shortcut.** Choose **Find locked folder**, select the directory containing `Photos.kunci`, and enter your password. If you moved the executable, remove only the broken `.lnk` first, then enable the menu again from the new location.
+### Recovery and backups
 
-**Resume after an interruption.** If Windows or Kunci stops during a file operation, ordinary files may remain in `Transisi` or `Sementara`. Reopen the shortcut with the same password. If Kunci reports conflicting files or incomplete cleanup, preserve the entire store and restored folder before resolving the conflict.
+**Missing shortcut.** Open Kunci, choose **Find locked folder**, select the original path and click **Continue**. Enter the password. If the original drive is offline, reconnect it at the same drive letter first.
 
-**Upgrade from a portable release.** Save your work and close any older Kunci windows before running setup. Setup leaves the portable executable where it is. Keep that copy until you unlock folders whose shortcuts point to it, or use **Find locked folder** in the new app. Kunci keeps the previous encrypted snapshot if an interrupted v0.1 session contains edits.
+**Back up a locked folder.** Open its password prompt and click **Help** to see its backup ID. Close the prompt. In Explorer, open `%LOCALAPPDATA%\Kunci\Vaults` and copy the entire folder matching that ID to a separate, protected drive. Keep the original folder name and backup ID with your backup. Never move or rename the active copy.
+
+**Test or restore a backup.** Make a working copy on a local NTFS drive in an empty directory. Rename the working copy to the original folder name followed by `.kunci`, for example `Photos.kunci`. Drag that directory into Kunci and enter your password. Kunci restores `Photos` next to it and removes the working copy after verification. Keep the backup itself separate.
+
+**Interrupted operation.** If Windows stops during a file operation, some files can remain readable. Kunci may use a temporary `.Kunci-….tmp` directory on the original drive when local app data is on another drive. Preserve it and the encrypted files. Reopen the padlock shortcut with the same password to resume. Preserve any remaining copies if Kunci reports a conflict.
+
+### Upgrade from v0.4 or earlier
+
+Close older Kunci windows before running setup. Older locks keep their adjacent `Photos.kunci` folder until you unlock them. **Do not delete this folder.** To switch to the new storage location, unlock the folder with your existing password, verify your files, then lock it again with the new app.
+
+Setup leaves older portable executables in place. Keep an old copy until you unlock folders whose shortcuts point to it, or use **Find locked folder** in the new app. For unregistered older folders, drag the `.kunci` directory into Kunci. Kunci keeps the previous encrypted snapshot if an interrupted v0.1 session contains edits.
 
 ## Uninstall Kunci
 
 Choose **Uninstall Kunci** on the home screen or select **Kunci** in Windows **Settings → Apps → Installed apps** after installation. Kunci asks for each recorded folder's password and restores it before offering the final removal confirmation. Each successful restore takes effect immediately, even if you cancel later.
 
-Kunci saves folder paths for the current Windows account using Windows data protection (DPAPI). Keep locked folders at their original paths and reconnect any missing drives before uninstalling. Manually open older v0.1 folders and copies that were never registered on this account. For an installation made with Kunci Setup, the uninstaller removes the installed app, its Start menu shortcut and the extension it installed. It disables the folder menu. A portable copy or a separately installed extension can remain on the PC.
+Kunci saves folder paths for the current Windows account using Windows data protection (DPAPI). Keep the original parent directories in place and reconnect any missing drives before uninstalling. Manually open older v0.1 folders and copies that were never registered on this account. For an installation made with Kunci Setup, the uninstaller removes the installed app, its Start menu shortcut and the extension it installed. It disables the folder menu. A portable copy or a separately installed extension can remain on the PC.
 
 Deleting the executable manually bypasses this workflow. Encrypted folders still require the password. Download Kunci again and use **Find locked folder** to restore them.
 
 ## Security and limits
 
-- **While locked**, AES-256-GCM protects file contents and the index containing filenames and folder structure. The top-level name, approximate sizes, and object count remain visible. Anyone with delete permission can still destroy the encrypted files.
+- **While locked**, AES-256-GCM protects file contents and the index containing filenames and folder structure. The top-level name and path, approximate sizes and object count remain visible. Anyone with delete permission can still destroy the encrypted files.
 - **After unlocking**, anyone with Windows access to the restored folder can read the files. Closing Kunci or locking your Windows session leaves the folder unlocked. Other apps may retain temporary copies. Normal deletion does not securely erase old disk contents.
 - **Format v1** uses Windows CNG, PBKDF2-HMAC-SHA256 with 600,000 iterations and a random 32-byte salt, per-object keys derived with HMAC-SHA256, and authenticated blocks up to 1 MiB. This early release has not had an independent security audit.
-- **Storage** requires a fixed local NTFS drive and enough free space for another copy of your files plus metadata. Use a private folder outside cloud sync. Unlocking reads the whole folder.
+- **Storage** requires fixed local NTFS drives. Locking requires space for the encrypted files and metadata on the local app data drive. Unlocking requires space for the restored files on the original drive. Use a private folder outside cloud sync. Unlocking reads the whole folder.
 - **Compatibility** excludes links, system files, read-only files, files in use, and extra NTFS streams such as download-origin metadata. The limits are 200,000 entries, a 32 MiB index, and 243 characters per working path. Kunci preserves names, contents, structure, and modification times. Custom NTFS permissions, creation times, and display attributes may change.
 
 ## Build from source
