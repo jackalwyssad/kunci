@@ -24,7 +24,27 @@ try {
         Remove-Item -LiteralPath ($menu + '\command')
         Remove-Item -LiteralPath $menu
     }
+    $installDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Kunci'
+    $managed = $entry -and $entry.SetupHash -eq $env:KunciHash -and
+        $env:KunciFile -eq (Join-Path $installDir 'Kunci.exe')
+    if ($managed) {
+        $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kunci.lnk'
+        if (Test-Path -LiteralPath $shortcut -PathType Leaf) {
+            $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+            if ($link.TargetPath -eq $env:KunciFile -and $link.Description -eq 'Launch Kunci' -and !$link.Arguments) {
+                Remove-Item -LiteralPath $shortcut
+            }
+        }
+        if ($entry.SetupPackage) {
+            Get-AppxPackage -Name Kunci.ExplorerMenu | Where-Object {
+                $_.PackageFamilyName -eq 'Kunci.ExplorerMenu_s5w8659p53q30' -and $_.PackageFullName -eq $entry.SetupPackage
+            } | Remove-AppxPackage
+        }
+    }
     Remove-Item -LiteralPath $env:KunciFile
+    if ($managed -and [IO.Directory]::GetFileSystemEntries($installDir).Length -eq 0) {
+        [IO.Directory]::Delete($installDir, $false)
+    }
     if ($entry) { Remove-Item -LiteralPath $uninstall }
     if (Test-Path -LiteralPath $catalog) { Remove-Item -LiteralPath $catalog }
 } catch {

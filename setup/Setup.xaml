@@ -1,0 +1,62 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Kunci Setup" Width="482" SizeToContent="Height" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Background="#F4F7FC" Foreground="#172642"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="#2257D9"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="15,11"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="box" CornerRadius="9" Background="{TemplateBinding Background}"
+                    BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Opacity" Value=".85"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="box" Property="Opacity" Value=".63"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Opacity" Value=".55"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <StackPanel Margin="23,20">
+      <Border Background="White" CornerRadius="18" BorderThickness="1" BorderBrush="#DDE5F1" Padding="27,21,27,26">
+        <StackPanel>
+          <ContentControl x:Name="Art" Width="112" Height="100" HorizontalAlignment="Center" Focusable="False"/>
+          <TextBlock Text="Install Kunci" TextAlignment="Center" FontSize="24" FontWeight="SemiBold" Margin="0,11,0,7"/>
+          <TextBlock Foreground="#516580" TextAlignment="Center" LineHeight="21"
+                     Text="Open Kunci from the Start menu or right-click a folder and choose Lock with Kunci."/>
+          <Border Margin="0,20,0,19" CornerRadius="10" Background="#F3F6FC" Padding="14,13">
+            <StackPanel>
+              <CheckBox x:Name="Modern" IsChecked="True" Cursor="Hand" VerticalContentAlignment="Center"
+                        Foreground="#172642" FontWeight="SemiBold" Padding="6,0,0,0">
+                <TextBlock Text="Show in the main Windows 11 menu"/>
+              </CheckBox>
+              <TextBlock x:Name="Note" Margin="23,5,1,0" FontSize="13" LineHeight="19" Foreground="#516580"
+                 Text="This unsigned extension needs administrator approval. You can skip it and use Show more options instead."/>
+            </StackPanel>
+          </Border>
+          <TextBlock x:Name="Error" Foreground="#AD2C2C" Margin="0,0,0,14" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+          <ProgressBar x:Name="Busy" Height="4" Margin="0,0,0,12" IsIndeterminate="True" Visibility="Collapsed"/>
+          <Button x:Name="Install" IsDefault="True" Content="Install and open" BorderBrush="Transparent"/>
+          <Button x:Name="Cancel" IsCancel="True" Content="Cancel" Margin="0,10,0,0" Background="#FFFFFF"
+                  Foreground="#264572" BorderBrush="#D8E1F0"/>
+        </StackPanel>
+      </Border>
+      <TextBlock Text="Kunci 0.4.0  ·  Windows x64  ·  Current user" TextAlignment="Center" FontSize="12"
+                 Foreground="#506582" Margin="0,13,0,0"/>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

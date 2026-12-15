@@ -36,7 +36,7 @@ namespace Kunci
                     throw new IOException("Another application is registered under this name.");
                 key.SetValue("Owner", Product);
                 key.SetValue("DisplayName", "Kunci");
-                key.SetValue("DisplayVersion", "0.3.0");
+                key.SetValue("DisplayVersion", "0.4.0");
                 key.SetValue("DisplayIcon", "\"" + exe + "\",0");
                 key.SetValue("UninstallString", Command);
                 key.SetValue("NoModify", 1);

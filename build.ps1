@@ -1,4 +1,9 @@
-param([switch]$Test)
+param(
+    [switch]$Test,
+    [switch]$Setup,
+    [string]$Zig = 'zig.exe',
+    [string]$MakeAppx = 'makeappx.exe'
+)
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -30,6 +35,24 @@ try {
         if ($LASTEXITCODE) { throw 'Could not compile the shortcut tests.' }
         & '.\.build\ShellTest.exe'
         if ($LASTEXITCODE) { throw 'Shortcut tests failed.' }
+    }
+    if ($Setup) {
+        & .\menu\build-menu.ps1 -Zig $Zig -MakeAppx $MakeAppx
+        $meta = Join-Path $env:WINDIR 'System32\WinMetadata'
+        $installer = @('setup\Setup.cs','setup\AppFiles.cs','setup\MenuPackage.cs','/r:System.Runtime.dll',
+            "/r:$meta\Windows.Management.winmd","/r:$meta\Windows.Foundation.winmd","/r:$meta\Windows.ApplicationModel.winmd",
+            '/resource:setup\Setup.xaml,Setup.xaml','/resource:src\Folder.xaml,Folder.xaml',
+            '/resource:.build\Kunci.ico,Kunci.ico','/resource:Kunci.exe,Kunci.exe','/resource:KunciMenu.msix,KunciMenu.msix',
+            '/win32icon:.build\Kunci.ico','/win32manifest:src\Kunci.manifest')
+        & $compiler @common /target:winexe /out:KunciSetup.exe @installer
+        if ($LASTEXITCODE) { throw 'Could not compile Kunci Setup.' }
+        if ($Test) {
+            & $compiler @common /main:Kunci.Setup.SetupTest /out:.build\SetupTest.exe @installer tests\SetupTest.cs
+            if ($LASTEXITCODE) { throw 'Could not compile the installer tests.' }
+            & '.\.build\SetupTest.exe'
+            if ($LASTEXITCODE) { throw 'Installer tests failed.' }
+        }
+        Get-FileHash -LiteralPath 'KunciSetup.exe' -Algorithm SHA256
     }
     Get-Item -LiteralPath 'Kunci.exe' | Select-Object FullName,Length
 } finally {
