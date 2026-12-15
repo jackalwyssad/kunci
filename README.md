@@ -19,9 +19,9 @@
 Kunci encrypts each file in a local folder and puts a padlock shortcut in its place. Double-click the shortcut and enter your password to restore the folder at its original path. **It stays unlocked until you explicitly lock it again.**
 
 <p align="center">
-  <img src="docs/home.png" width="44%" alt="Kunci home screen with the folder picker and right-click menu setting">
+  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.3.0/docs/home.png" width="44%" alt="Lock a folder in Kunci using Select folder or drag and drop">
   &nbsp;
-  <img src="docs/unlock.png" width="44%" alt="The password prompt for a locked folder">
+  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.3.0/docs/unlock.png" width="44%" alt="Unlock folder prompt for Travel photos with a password field">
 </p>
 
 **Windows 11 x64** · Local NTFS drives · .NET Framework 4.8 · English interface
@@ -42,7 +42,7 @@ If the original path is occupied, move or rename the conflicting item before ret
 
 ## Add Kunci to the right-click menu
 
-<img src="docs/explorer.png" width="265" align="right" alt="Lock with Kunci directly below Properties in the Windows 11 context menu">
+<img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.3.0/docs/explorer.png" width="265" align="right" alt="Lock with Kunci directly below Properties in the Windows 11 context menu">
 
 Open Kunci and check **Show Kunci in the folder context menu**. Right-click one folder and choose **Lock with Kunci** to open the password form.
 
