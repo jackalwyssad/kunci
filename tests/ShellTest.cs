@@ -61,6 +61,15 @@ namespace Kunci
                     File.ReadAllText(Path.Combine(folder,"contoh.txt")) != "uji")
                     throw new Exception("Failed to restore the sample from local app data.");
                 Console.WriteLine("OK   Windows shortcut opened Kunci.exe, password prompt verified");
+                using (var v = Vault.ForLock(folder, true)) v.Create(pass);
+                var portable = folder + ".kunci";
+                try
+                {
+                    VerifyPrompt(new ProcessStartInfo(exe, "--open \"" + portable + "\"")
+                        { UseShellExecute = false }, exe, "Unlock folder", folder);
+                    Console.WriteLine("OK   Portable file opens the password prompt without a shortcut");
+                }
+                finally { using (var v = Vault.FromReference(portable)) v.Unlock(pass); }
                 return 0;
             }
             catch (Exception e) { Console.WriteLine(e); return 1; }

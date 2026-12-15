@@ -119,6 +119,8 @@
           </Grid>
         </Border>
         <StackPanel x:Name="Credentials" Visibility="Collapsed">
+          <CheckBox x:Name="PortableLock" Margin="0,0,0,15" Cursor="Hand" VerticalContentAlignment="Center"
+                    Foreground="#172642" FontWeight="SemiBold" Padding="6,0,0,0" Content="Portable lock · Open on another PC"/>
           <TextBlock x:Name="Label" FontWeight="SemiBold" Text="Password"/>
           <PasswordBox x:Name="Password" AutomationProperties.Name="Password"/>
           <StackPanel x:Name="Repeat">

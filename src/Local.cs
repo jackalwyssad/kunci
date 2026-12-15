@@ -42,6 +42,40 @@ namespace Kunci
         static extern bool SetFileInformationByHandle(SafeFileHandle handle, int infoClass, ref byte info, int size);
         [DllImport(Kernel, CharSet=CharSet.Unicode, SetLastError=true)]
         static extern bool CreateDirectoryW(string path, IntPtr security);
+        [DllImport(Kernel, SetLastError=true)]
+        static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[] query, int size,
+            [Out] byte[] output, int capacity, out int returned, IntPtr overlapped);
+        [DllImport(Kernel, CharSet=CharSet.Unicode, SetLastError=true)]
+        static extern bool GetVolumeInformationW(string root, IntPtr name, uint size, out uint serial,
+            out uint component, out uint flags, IntPtr format, uint capacity);
+
+        public static string VolumeId(string path)
+        {
+            uint serial, component, flags;
+            if (!GetVolumeInformationW(Path.GetPathRoot(path), IntPtr.Zero, 0, out serial, out component,
+                out flags, IntPtr.Zero, 0)) throw new IOException("Reconnect the drive and try again.");
+            return serial.ToString("X8");
+        }
+
+        public static bool UsePortable(string path)
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(path));
+            if (drive.DriveType == DriveType.Removable || drive.DriveFormat == "exFAT") return true;
+            // USB hard disks can report DRIVE_FIXED. Query StorageDeviceProperty
+            // with zero desired access, without opening the disk for reading/writing.
+            using (var device = CreateFileW(@"\\.\" + drive.Name.TrimEnd('\\'), 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero))
+            {
+                var descriptor = new byte[4096];
+                int returned;
+                if (!device.IsInvalid && DeviceIoControl(device, 0x2D1400, new byte[12], 12,
+                    descriptor, descriptor.Length, out returned, IntPtr.Zero) && returned >= 32)
+                {
+                    int bus = BitConverter.ToInt32(descriptor, 28);
+                    return descriptor[10] != 0 || bus == 7 || bus == 4 || bus == 12; // USB, IEEE 1394, SD
+                }
+            }
+            return false;
+        }
 
         public static void NewDirectory(string path)
         {
@@ -68,8 +102,9 @@ namespace Kunci
                 throw new IOException("Choose a subfolder on a local drive.");
             string p = Path.GetFullPath(input).TrimEnd('\\');
             var drive = new DriveInfo(p.Substring(0,3));
-            if (drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS")
-                throw new IOException("Choose a folder on a local NTFS drive.");
+            if ((drive.DriveType != DriveType.Fixed && drive.DriveType != DriveType.Removable) ||
+                !drive.IsReady || (drive.DriveFormat != "NTFS" && drive.DriveFormat != "exFAT"))
+                throw new IOException("Connect a local NTFS or exFAT drive and choose a folder.");
             if (p.Length > limit || p.Length < 4)
                 throw new IOException("The path is too long or points to the root of a drive.");
             return p;
@@ -84,7 +119,13 @@ namespace Kunci
         {
             Parents(path);
             Plain(path);
-            if (!Directory.Exists(path) || path.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase) ||
+            if (!Directory.Exists(path)) throw new IOException("Choose a folder to lock.");
+            AllowLocation(path);
+        }
+
+        public static void AllowLocation(string path)
+        {
+            if (path.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase) ||
                 Within(AppDomain.CurrentDomain.BaseDirectory, path))
                 throw new IOException("Choose a personal folder that does not contain Kunci.");
             var blocked = new [] { "WINDIR","ProgramFiles","ProgramFiles(x86)","ProgramData","LOCALAPPDATA","APPDATA",
@@ -129,7 +170,11 @@ namespace Kunci
             IntPtr handle = FindFirstStreamW(path, 0, out info, 0);
             if (handle == new IntPtr(-1))
             {
-                if (Marshal.GetLastWin32Error() == 38) return; // directory with no streams
+                int error = Marshal.GetLastWin32Error();
+                if (error == 38) return; // directory with no streams
+                // exFAT does not implement NTFS named streams.
+                if ((error == 1 || error == 50 || error == 87) &&
+                    new DriveInfo(Path.GetPathRoot(path)).DriveFormat == "exFAT") return;
                 throw new IOException("Could not inspect the NTFS data for " + Path.GetFileName(path));
             }
             try
@@ -198,10 +243,14 @@ namespace Kunci
             {
                 if (!Crypto.Same(Hash(file), digest))
                     throw new IOException("The file changed while being locked. The newer copy is still available.");
-                byte remove = 1;
-                if (!SetFileInformationByHandle(file.SafeFileHandle, 4, ref remove, 1))
-                    throw new IOException("Windows prevented Kunci from removing the unencrypted copy.");
+                RemoveOnClose(file);
             }
+        }
+        public static void RemoveOnClose(FileStream file)
+        {
+            byte remove = 1;
+            if (!SetFileInformationByHandle(file.SafeFileHandle, 4, ref remove, 1))
+                throw new IOException("Windows prevented Kunci from removing the verified file.");
         }
     }
 }

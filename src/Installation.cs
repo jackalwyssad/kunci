@@ -36,7 +36,7 @@ namespace Kunci
                     throw new IOException("Another application is registered under this name.");
                 key.SetValue("Owner", Product);
                 key.SetValue("DisplayName", "Kunci");
-                key.SetValue("DisplayVersion", "0.5.0");
+                key.SetValue("DisplayVersion", "0.6.0");
                 key.SetValue("DisplayIcon", "\"" + exe + "\",0");
                 key.SetValue("UninstallString", Command);
                 key.SetValue("NoModify", 1);
@@ -51,20 +51,55 @@ namespace Kunci
         }
         public void Track(string path)
         {
+            SaveRecord(path, Id(path));
+        }
+        // A local reminder for uninstall, never a key needed to open the file.
+        // A volume serial and relative path survive a drive-letter change.
+        static string PortableRecord(string path)
+        {
+            return "portable|" + Local.VolumeId(path) + "|" + path.Substring(3);
+        }
+        public void TrackPortable(string path)
+        {
+            string record = PortableRecord(path);
+            SaveRecord(record, Id(record));
+        }
+        void SaveRecord(string path, string id)
+        {
             Register();
             byte[] data = ProtectedData.Protect(Encoding.UTF8.GetBytes(path), null, DataProtectionScope.CurrentUser);
             using (var key = Registry.CurrentUser.CreateSubKey(catalog))
-                key.SetValue(Id(path), data, RegistryValueKind.Binary);
+                key.SetValue(id, data, RegistryValueKind.Binary);
         }
         public void Forget(string path)
         {
             using (var key = Registry.CurrentUser.OpenSubKey(catalog, true))
                 if (key != null) key.DeleteValue(Id(path), false);
         }
-        public List<string> Pending()
+        public void ForgetPortable(string path)
+        {
+            Forget(PortableRecord(path));
+        }
+        static string ResolvePortable(string record)
+        {
+            var parts = record.Split('|');
+            if (parts.Length != 3 || parts[1].Length != 8 ||
+                !parts[2].EndsWith(".kunci", StringComparison.OrdinalIgnoreCase)) throw Local.Invalid();
+            string result = null;
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                if (drive.DriveType != DriveType.Fixed && drive.DriveType != DriveType.Removable) continue;
+                try { if (!drive.IsReady || Local.VolumeId(drive.Name) != parts[1]) continue; }
+                catch (IOException) { continue; }
+                if (result != null) throw new IOException("Multiple drives match this portable lock. Connect only the original drive.");
+                result = Local.Child(drive.Name, parts[2]);
+            }
+            return result;
+        }
+        public List<string> Pending(bool removing = false)
         {
             var paths = new List<string>();
-            using (var key = Registry.CurrentUser.OpenSubKey(catalog))
+            using (var key = Registry.CurrentUser.OpenSubKey(catalog, removing))
             {
                 if (key == null) return paths;
                 foreach (string name in key.GetValueNames())
@@ -72,9 +107,28 @@ namespace Kunci
                     var bytes = key.GetValue(name) as byte[];
                     if (bytes == null) throw Local.Invalid();
                     string path = Encoding.UTF8.GetString(ProtectedData.Unprotect(bytes, null, DataProtectionScope.CurrentUser));
+                    if (Id(path) != name) throw Local.Invalid();
+                    if (path.StartsWith("portable|", StringComparison.Ordinal))
+                    {
+                        string portable = ResolvePortable(path);
+                        if (portable == null)
+                        {
+                            if (removing) throw new IOException("Reconnect the drive containing " + Path.GetFileName(path.Split('|')[2]) + " before uninstalling.");
+                            continue;
+                        }
+                        // Another PC can have already restored the original folder.
+                        if (!File.Exists(portable) && !Directory.Exists(portable) &&
+                            Directory.Exists(portable.Substring(0, portable.Length - 6)))
+                        {
+                            if (removing) key.DeleteValue(name, false);
+                            continue;
+                        }
+                        paths.Add(portable);
+                        continue;
+                    }
                     // v0.5 records the original path. Older entries point to an
                     // adjacent *.kunci directory. A disconnected drive is still pending.
-                    if (Id(path) != name || path.Length < 4 || !Char.IsLetter(path[0]) ||
+                    if (path.Length < 4 || !Char.IsLetter(path[0]) ||
                         path.Substring(1, 2) != @":\" || !Local.Paths.Equals(Path.GetFullPath(path), path))
                         throw Local.Invalid();
                     paths.Add(path);
@@ -86,7 +140,7 @@ namespace Kunci
 
         public void CheckRemoval()
         {
-            if (Pending().Count != 0)
+            if (Pending(true).Count != 0)
                 throw new IOException("Unlock all folders before uninstalling Kunci.");
             using (var key = Registry.CurrentUser.OpenSubKey(uninstall))
             {

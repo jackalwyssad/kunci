@@ -12,6 +12,8 @@ namespace Kunci
         public long Time, Length;
         public byte[] Digest;
         public Guid Id;
+        // Computed from authenticated lengths, never loaded as a file offset.
+        public long Offset;
         public bool Directory { get { return Id == Guid.Empty; } }
     }
     static class Index
@@ -34,6 +36,10 @@ namespace Kunci
         }
         public static void Write(string path, string name, List<Entry> entries, byte[] key, byte[] salt)
         {
+            using (var f = Create(path)) Write(f, name, entries, key, salt);
+        }
+        public static void Write(FileStream f, string name, List<Entry> entries, byte[] key, byte[] salt)
+        {
             using (var memory = new MemoryStream())
             using (var writer = new BinaryWriter(memory))
             {
@@ -53,16 +59,13 @@ namespace Kunci
                 }
                 writer.Flush();
                 memory.Position = 0;
-                using (var f = Create(path))
-                {
-                    var id = Guid.NewGuid();
-                    f.Write(Magic, 0, Magic.Length);
-                    f.Write(salt, 0, salt.Length);
-                    f.Write(id.ToByteArray(), 0, 16);
-                    f.Write(BitConverter.GetBytes((int)memory.Length), 0, 4);
-                    Crypto.Transform(memory, f, key, id, memory.Length, true, true);
-                    f.Flush(true);
-                }
+                var id = Guid.NewGuid();
+                f.Write(Magic, 0, Magic.Length);
+                f.Write(salt, 0, salt.Length);
+                f.Write(id.ToByteArray(), 0, 16);
+                f.Write(BitConverter.GetBytes((int)memory.Length), 0, 4);
+                Crypto.Transform(memory, f, key, id, memory.Length, true, true);
+                f.Flush(true);
                 Crypto.Clear(memory.GetBuffer());
             }
         }

@@ -67,6 +67,13 @@ namespace Kunci
                 var demo = new Vault(Path.Combine(Path.GetPathRoot(Environment.SystemDirectory), @"Personal\Travel photos"));
                 app.Select(demo, true); Render(app,"Create");
                 app.Select(demo, false); Render(app,"Open");
+                app.Select(demo, true);
+                var portable = (CheckBox)app.Window.FindName("PortableLock");
+                portable.IsChecked = true;
+                portable.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (!((TextBlock)app.Window.FindName("Footnote")).Text.Contains("this drive"))
+                    throw new Exception("Storage choice did not switch to portable.");
+                Render(app,"Portable");
                 var temp = Path.GetFullPath(@".build\ui-" + Guid.NewGuid().ToString("N"));
                 Vault.StorageRoot = Path.Combine(temp, "Kunci", "Vaults");
                 var path = Path.Combine(temp,"Personal files");
@@ -97,8 +104,10 @@ namespace Kunci
                     var secondPass = Guid.NewGuid().ToString("N");
                     app.Select(new Vault(path), true);
                     Submit(app, pass, true, "Folder locked");
-                    app.Select(new Vault(second), true);
+                    app.Select(Vault.ForLock(second, true), true);
                     Submit(app, secondPass, true, "Folder locked");
+                    if (!File.Exists(second + ".kunci") || !registration.Pending().Contains(second + ".kunci"))
+                        throw new Exception("Portable lock not registered.");
                     app.BeginRemoval();
                     bool blocked = false;
                     try { registration.CheckRemoval(); } catch (IOException) { blocked = true; }
@@ -112,7 +121,12 @@ namespace Kunci
                     Submit(app, secondPass, false, "Uninstall Kunci?");
                     registration.CheckRemoval();
                     if (!Directory.Exists(second)) throw new Exception("Could not restore the second folder.");
-                    Console.WriteLine("OK   UI: original path, no auto-lock, two passwords before uninstall");
+                    app.Home();
+                    app.Select(Vault.ForLock(second, true), true);
+                    Submit(app, secondPass, true, "Folder locked");
+                    using (var other = Vault.FromReference(second + ".kunci")) other.Unlock(secondPass);
+                    if (registration.Pending(true).Count != 0) throw new Exception("Stale lock after remote unlock.");
+                    Console.WriteLine("OK   UI: local and portable lock, two passwords before uninstall, remote unlock");
                 }
                 finally
                 {

@@ -18,6 +18,29 @@ namespace Kunci
         [DllImport("shell32.dll")]
         static extern void SHChangeNotify(uint eventId, uint flags, IntPtr first, IntPtr second);
 
+        internal static void RegisterPortableFiles()
+        {
+            const string progId = "Kunci.Portable.1";
+            const string key = @"Software\Classes\" + progId;
+            using (var existing = Registry.CurrentUser.OpenSubKey(key))
+                if (existing != null && !Owner.Equals(existing.GetValue("KunciOwner"))) return;
+            using (var entry = Registry.CurrentUser.CreateSubKey(key))
+            {
+                entry.SetValue("KunciOwner", Owner);
+                entry.SetValue("", "Kunci encrypted folder");
+                using (var icon = entry.CreateSubKey("DefaultIcon"))
+                    icon.SetValue("", "\"" + Exe + "\",0");
+                using (var command = entry.CreateSubKey(@"shell\open\command"))
+                    command.SetValue("", "\"" + Exe + "\" --open \"%1\"");
+            }
+            // Respect an existing handler and Windows' per-user default app choice.
+            using (var current = Registry.ClassesRoot.OpenSubKey(".kunci"))
+                if (current != null && !String.IsNullOrEmpty(current.GetValue("") as string)) return;
+            using (var extension = Registry.CurrentUser.CreateSubKey(@"Software\Classes\.kunci"))
+                extension.SetValue("", progId);
+            SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+        }
+
         static bool IsRegistered(RegistryKey entry)
         {
             if (entry == null || !Owner.Equals(entry.GetValue("KunciOwner"))) return false;

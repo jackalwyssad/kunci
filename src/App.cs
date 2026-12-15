@@ -24,7 +24,7 @@ namespace Kunci
         Vault vault;
         string[] results;
         readonly PasswordBox password, confirmation;
-        readonly CheckBox consent;
+        readonly CheckBox consent, portable;
         readonly CheckBox explorerIntegration;
         readonly Button primary, secondary;
         readonly ListBox list;
@@ -51,7 +51,11 @@ namespace Kunci
                 {
                     bool enable = args[0] == "--install-menu";
                     ExplorerMenu.SetEnabled(enable);
-                    if (enable) new Installation().Register();
+                    if (enable)
+                    {
+                        new Installation().Register();
+                        ExplorerMenu.RegisterPortableFiles();
+                    }
                 }
                 catch (Exception) { Environment.ExitCode = 1; }
                 return;
@@ -64,6 +68,8 @@ namespace Kunci
                     app.Try(app.BeginRemoval);
                 else if (args.Length == 2 && args[0] == "--open")
                     app.Try(delegate { app.Select(Vault.FromReference(args[1]), false); });
+                else if (args.Length == 1 && args[0].EndsWith(".kunci", StringComparison.OrdinalIgnoreCase))
+                    app.Try(delegate { app.Pick(args[0]); });
                 else if (args.Length == 2 && args[0] == "--folder")
                     app.Try(delegate {
                         // Explorer may pass the selected folder as the process working directory.
@@ -94,6 +100,17 @@ namespace Kunci
             password = Get<PasswordBox>("Password");
             confirmation = Get<PasswordBox>("Confirmation");
             consent = Get<CheckBox>("Consent");
+            portable = Get<CheckBox>("PortableLock");
+            portable.Click += delegate {
+                if (page != Page.Create || busy) return;
+                Try(delegate {
+                    var next = Vault.ForLock(vault.Source, portable.IsChecked == true);
+                    vault.Dispose();
+                    vault = next;
+                    Text("Subtitle", ConfigureStorage());
+                    consent.IsChecked = false;
+                });
+            };
             explorerIntegration = Get<CheckBox>("ExplorerIntegration");
             explorerIntegration.Click += delegate {
                 bool enable = explorerIntegration.IsChecked == true;
@@ -170,10 +187,12 @@ namespace Kunci
             Visible("ExplorerIntegration", page == Page.Home);
             Visible("Credentials", auth);
             Visible("Repeat", page == Page.Create);
+            Visible("PortableLock", page == Page.Create);
             Visible("Secondary", second != null);
             password.Clear(); confirmation.Clear(); consent.IsChecked = false;
             SetError(null);
             Text("TitleText", title); Text("Subtitle", note); Text("Glyph", glyph);
+            StorageNote();
             Visible("Glyph", glyph != "\uE8B7");
             Visible("FolderIcon", glyph == "\uE8B7");
             ((ScrollViewer)Window.Content).ScrollToTop();
@@ -199,16 +218,35 @@ namespace Kunci
                 "\uE8B7", "Select folder", "Find locked folder");
             Try(delegate { explorerIntegration.IsChecked = ExplorerMenu.Enabled; });
         }
+        void StorageNote()
+        {
+            Text("Footnote", vault != null && vault.Portable
+                ? "AES-256 encryption  ·  Stored on this drive"
+                : "AES-256 encryption  ·  Stored on this PC");
+        }
+        string ConfigureStorage()
+        {
+            if (vault.Portable) vault.Track = installation.TrackPortable;
+            else vault.Track = installation.Track;
+            portable.IsChecked = vault.Portable;
+            StorageNote();
+            return vault.Portable
+                ? "A single encrypted .kunci file will stay on this drive. Open it with Kunci on another PC using the same password."
+                : "Kunci will store the encrypted files in your local app data and leave a padlock shortcut here.";
+        }
         internal void Select(Vault selected, bool create)
         {
             vault = selected;
-            if (create) vault.Track = installation.Track;
             if (create)
-                Show(Page.Create, "Create a password", "Kunci will store the encrypted files in your local app data and leave a padlock shortcut here.",
+            {
+                portable.IsEnabled = !Local.UsePortable(vault.Source);
+                Show(Page.Create, "Create a password", ConfigureStorage(),
                     "\uE72E", "Lock folder", null);
+            }
             else
             {
                 string note = "Your folder will return to its original location and stay unlocked until you lock it again.";
+                if (vault.Portable) note = "The folder will replace the .kunci file on this drive and stay unlocked. Keep the drive connected until restoration finishes.";
                 if (vault.IsOpen) note = "Close the session in the older version of Kunci, then enter your password to restore the folder.";
                 else if (vault.Incomplete) note = "The last operation was interrupted. Some files may be readable. Enter your password to restore the folder.";
                 if (removing)
@@ -219,7 +257,7 @@ namespace Kunci
         internal void BeginRemoval()
         {
             Home();
-            var pending = installation.Pending();
+            var pending = installation.Pending(true);
             if (pending.Count > 0)
             {
                 var selected = Vault.FromReference(pending[0]);
@@ -235,15 +273,16 @@ namespace Kunci
         void Pick(string path)
         {
             if (path == null) return;
-            if (File.Exists(path) && Local.Paths.Equals(Path.GetFileName(path),Vault.Header))
+            if (File.Exists(path) && Local.Paths.Equals(Path.GetFileName(path),Vault.Header) &&
+                Path.GetDirectoryName(path).EndsWith(".kunci", StringComparison.OrdinalIgnoreCase))
                 path = Path.GetDirectoryName(path);
             if (path.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase))
                 Select(Vault.FromStore(path), false);
             else
             {
-                var v = new Vault(path);
-                Local.AllowSource(v.Source);
-                Select(v, true);
+                string source = Local.PathOf(path);
+                Local.AllowSource(source);
+                Select(Vault.ForLock(source, Local.UsePortable(source)), true);
             }
         }
         internal void Find()
@@ -257,11 +296,11 @@ namespace Kunci
             var folder = Picker.Choose(Window, true);
             if (folder == null) return;
             if (folder.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase)) { Pick(folder); return; }
-            results = Directory.GetDirectories(folder, "*.kunci")
+            results = Directory.GetFileSystemEntries(folder, "*.kunci")
                 .Where(x => x.EndsWith(".kunci",StringComparison.OrdinalIgnoreCase) &&
                     (File.GetAttributes(x) & FileAttributes.ReparsePoint) == 0 &&
-                    File.Exists(Path.Combine(x, Vault.Header))).OrderBy(x => x).ToArray();
-            if (results.Length == 0) throw new IOException("No backups found. Choose a .kunci folder or the folder containing it.");
+                    (File.Exists(x) || File.Exists(Path.Combine(x, Vault.Header)))).OrderBy(x => x).ToArray();
+            if (results.Length == 0) throw new IOException("Choose the folder containing a portable .kunci file or an older backup.");
             if (results.Length == 1) { Pick(results[0]); return; }
             ShowResults();
         }
@@ -270,8 +309,8 @@ namespace Kunci
             list.ItemsSource = results.Select(x => x.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase)
                 ? x.Substring(0, x.Length - 6) : x).ToArray();
             list.SelectedIndex = 0;
-            Show(Page.List, "Choose a locked folder", "Select the original location or browse for an older folder or backup.",
-                "\uE72E", "Continue", "Browse for a backup");
+            Show(Page.List, "Choose a locked folder", "Select a folder or browse for a portable lock or backup.",
+                "\uE72E", "Continue", "Browse another location");
         }
         void Primary()
         {
@@ -367,7 +406,8 @@ namespace Kunci
                             {
                                 job.Unlock(pass);
                                 warning = job.CleanupWarning;
-                                installation.Forget(job.Reference);
+                                if (job.Portable) installation.ForgetPortable(job.Reference);
+                                else installation.Forget(job.Reference);
                             }
                             count = job.Count;
                         }
@@ -386,7 +426,7 @@ namespace Kunci
                     {
                         Home();
                         message += "\nThe original folder is still in place.";
-                        if (Directory.Exists(job.Store)) message += " Check " + job.Store;
+                        if (Directory.Exists(job.Store) || File.Exists(job.Store)) message += " Check " + job.Store;
                     }
                     else if (job.Saved) Select(job, false);
                     else Home();
@@ -404,24 +444,28 @@ namespace Kunci
             {
                 if (removing && warning == null) { Try(BeginRemoval); return; }
                 removing = false;
-                Show(Page.Restored, "Folder unlocked", "Your folder is back in its original location. To lock it again, right-click it and choose Lock with Kunci.",
+                Show(Page.Restored, "Folder unlocked", job.Portable
+                    ? "The folder is now readable on this drive. Lock it again before sharing or disconnecting the drive."
+                    : "Your folder is back in its original location. To lock it again, right-click it and choose Lock with Kunci.",
                     "\uE8B7", "Open in File Explorer", "Back to home");
                 Try(delegate { openFolder(job.Source); });
                 if (warning != null) SetError(warning);
                 return;
             }
             Text("Status", count + (count == 1 ? " file encrypted" : " files encrypted"));
-            Show(Page.Done, "Folder locked", "Double-click the padlock shortcut and enter your password to restore the folder.",
-                "\uE8B7", "Show shortcut", "Back to home");
+            Show(Page.Done, "Folder locked", job.Portable
+                ? "The .kunci file contains your encrypted folder. Safely eject the drive and open the file with Kunci on another PC."
+                : "Double-click the padlock shortcut and enter your password to restore the folder.",
+                "\uE8B7", job.Portable ? "Show encrypted file" : "Show shortcut", "Back to home");
         }
         void Help()
         {
             string backup = vault != null && vault.Saved && vault.BackupId != null
                 ? "\n\nBackup ID for this folder\n" + vault.BackupId : "";
             MessageBox.Show(Window,
-                "1. Back up your files. Select a folder on a local NTFS drive or drag it into Kunci. If the right-click menu is enabled, choose Lock with Kunci.\n\n" +
+                "1. Back up your files. Select a folder on an NTFS or exFAT drive or drag it into Kunci.\n\n" +
                 "2. Double-click the padlock shortcut and enter your password. The folder returns to its original location and stays unlocked until you lock it again.\n\n" +
-                "3. Locked files are kept in this Windows account’s local app data. Keep that data intact. If a shortcut is missing, choose Find locked folder.\n\n" +
+                "3. Portable lock keeps all data in one .kunci file. Open it with Kunci and your password on another PC. Keep the drive connected during each operation. Other locks use local app data on this PC.\n\n" +
                 "4. Choose Uninstall Kunci to unlock each registered folder with its password before removing the app. Unlock any unregistered folders from older versions manually.\n\n" +
                 "Lost passwords can’t be recovered. Deleting Kunci.exe directly skips the uninstall checks." + backup,
                 "Kunci help", MessageBoxButton.OK, MessageBoxImage.Information);

@@ -19,6 +19,77 @@ namespace Kunci
             try { code(); } catch (T) { return true; }
             return false;
         }
+        static void PortableRoundTrip(string home, string secret, byte[] large)
+        {
+            var a = Directory.CreateDirectory(Path.Combine(home, "Drive A")).FullName;
+            var b = Directory.CreateDirectory(Path.Combine(home, "Drive B")).FullName;
+            var folder = Path.Combine(a, "Pictures & 雨");
+            var original = folder + ".kunci";
+            var destination = Path.Combine(b, Path.GetFileName(folder));
+            var file = destination + ".kunci";
+            Directory.CreateDirectory(Path.Combine(folder, "Empty"));
+            File.WriteAllBytes(Path.Combine(folder, "video.mp4"), large);
+            File.WriteAllBytes(Path.Combine(folder, "blank.txt"), new byte[0]);
+            File.WriteAllText(Path.Combine(folder, "names.txt"), "private names");
+            using (var job = Vault.ForLock(folder, true))
+            {
+                job.Create(secret);
+                Check(job.Saved && File.Exists(original) && !Directory.Exists(folder) &&
+                    !job.Incomplete && Directory.GetFileSystemEntries(a).Length == 1,
+                    "portable lock leaves only the encrypted file");
+            }
+            var bytes = File.ReadAllBytes(original);
+            var raw = System.Text.Encoding.UTF8.GetString(bytes);
+            Check(!raw.Contains("names.txt") && !raw.Contains("private names") && !raw.Contains(folder),
+                "no plaintext path, filename or contents in portable file");
+            // Only the single file reaches the other location, with no original profile.
+            File.Copy(original, file);
+            var firstProfile = Vault.StorageRoot;
+            Vault.StorageRoot = Path.Combine(home, "No other profile", "Vaults");
+            using (var v = Vault.FromReference(file))
+                Check(v.Portable && Fails<CryptographicException>(() => v.Unlock("incorrect")) &&
+                    !v.Incomplete && !Directory.Exists(destination), "portable wrong password leaves no plaintext");
+            var altered = (byte[])bytes.Clone();
+            altered[16] ^= 1;
+            File.WriteAllBytes(file, altered);
+            using (var v = Vault.FromReference(file))
+                Check(Fails<CryptographicException>(() => v.Unlock(secret)) && !Directory.Exists(destination)
+                    && !v.Incomplete, "portable authentication rejects corrupt data before restoring");
+            altered[8] = 0; altered[15] = 127;
+            File.WriteAllBytes(file, altered);
+            Check(Fails<InvalidDataException>(() => Vault.FromReference(file)), "portable index outside file rejected");
+            File.WriteAllBytes(file, bytes);
+            Directory.CreateDirectory(destination);
+            using (var v = Vault.FromReference(file))
+                Check(Fails<IOException>(() => v.Unlock(secret)) && File.Exists(file),
+                    "portable restore never overwrites a folder");
+            Directory.Delete(destination);
+            using (var v = Vault.FromReference(file))
+            {
+                v.Unlock(secret);
+                Check(v.Restored && v.CleanupWarning == null && !File.Exists(file) && !v.Incomplete &&
+                    File.ReadAllBytes(Path.Combine(destination, "video.mp4")).SequenceEqual(large) &&
+                    File.ReadAllText(Path.Combine(destination, "names.txt")) == "private names" &&
+                    new FileInfo(Path.Combine(destination, "blank.txt")).Length == 0 &&
+                    Directory.Exists(Path.Combine(destination, "Empty")) && File.Exists(original),
+                    "single portable file restores on a different path without app data");
+            }
+            Vault.StorageRoot = firstProfile;
+            using (var v = Vault.FromReference(original))
+            {
+                Directory.CreateDirectory(v.PendingFolder);
+                File.WriteAllText(Path.Combine(v.PendingFolder, "names.txt"), "private names");
+                v.Unlock(secret);
+                Check(v.Restored && !v.Incomplete && !File.Exists(original), "interrupted portable restore resumes");
+            }
+            var empty = Directory.CreateDirectory(Path.Combine(a, "Empty")).FullName;
+            using (var v = Vault.ForLock(empty, true)) v.Create(secret);
+            using (var v = Vault.FromReference(empty + ".kunci"))
+            {
+                v.Unlock(secret);
+                Check(Directory.Exists(empty) && !File.Exists(v.Store), "portable empty folder");
+            }
+        }
         [STAThread]
         public static int Main()
         {
@@ -183,6 +254,7 @@ namespace Kunci
                     Check(Fails<IOException>(() => v.Unlock(secret)) && !Directory.Exists(rollback) &&
                         v.Saved && File.Exists(Path.Combine(v.PendingFolder,"unexpected.txt")), "unexpected recovery files never merge into restored folder");
                 }
+                PortableRoundTrip(home, secret, large);
                 Console.WriteLine(checks + " checks passed");
                 return 0;
             }

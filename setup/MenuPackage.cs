@@ -17,7 +17,7 @@ namespace Kunci.Setup
     {
         const string Family = "Kunci.ExplorerMenu_s5w8659p53q30";
         internal const string Switch = "--install-explorer-package";
-        internal const string FullName = "Kunci.ExplorerMenu_0.5.0.0_x64__s5w8659p53q30";
+        internal const string FullName = "Kunci.ExplorerMenu_0.6.0.0_x64__s5w8659p53q30";
 
         internal static bool Ready()
         {

@@ -8,7 +8,7 @@ using System.Text;
 
 namespace Kunci
 {
-    sealed class Vault : IDisposable
+    sealed partial class Vault : IDisposable
     {
         public const string Header = "Index.kunci";
         const string ShortcutDescription = "Unlock folder with Kunci";
@@ -17,11 +17,12 @@ namespace Kunci
         internal static string StorageRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Kunci\Vaults");
         readonly bool legacy;
+        public readonly bool Portable;
         public readonly string Source, Store, Link, Name, Data, Working, Holding, Stage, IndexPath;
         // New shortcuts and protected catalog entries carry the original path.
         // The old adjacent layout always used the full *.kunci directory path.
-        public string Reference { get { return legacy ? Store : Source; } }
-        public string BackupId { get { return legacy ? null : Path.GetFileName(Store); } }
+        public string Reference { get { return legacy || Portable ? Store : Source; } }
+        public string BackupId { get { return legacy || Portable ? null : Path.GetFileName(Store); } }
         public string OpenFolder { get { return Path.Combine(Working, Name); } }
         public string PendingFolder { get { return Path.Combine(Holding, legacy ? Name : "Files"); } }
         public bool IsOpen { get { return legacy && Directory.Exists(Working); } }
@@ -43,23 +44,28 @@ namespace Kunci
                     .Replace("-", "").ToLowerInvariant();
         }
 
-        public Vault(string source) : this(source, false) {}
-        Vault(string source, bool adjacent)
+        public Vault(string source) : this(source, false, false) {}
+        public static Vault ForLock(string source, bool portable)
+        {
+            return new Vault(source, false, portable);
+        }
+        Vault(string source, bool adjacent, bool portable)
         {
             legacy = adjacent;
+            Portable = portable;
             Source = Local.PathOf(source);
             Name = Path.GetFileName(Source);
-            string id = StorageId(Source);
-            Store = legacy ? Source + ".kunci" : Local.PathOf(Path.Combine(StorageRoot, id), 201);
-            Link = Source + ".lnk";
-            IndexPath = Path.Combine(Store, Header);
+            string id = StorageId(Portable ? Source.Substring(3) : Source);
+            Store = legacy || Portable ? Source + ".kunci" : Local.PathOf(Path.Combine(StorageRoot, id), 201);
+            Link = Portable ? Store : Source + ".lnk";
+            IndexPath = Portable ? Store : Path.Combine(Store, Header);
             Data = Path.Combine(Store, "Data");
             Stage = Path.Combine(Store, "Sementara");
             Working = Path.Combine(Store, "Terbuka");
             // Directory.Move must stay on the original volume even when AppData
             // is on C: and the user picked a folder on another NTFS drive.
             bool sameVolume = Local.Paths.Equals(Path.GetPathRoot(Source), Path.GetPathRoot(Store));
-            Holding = legacy ? Path.Combine(Store, "Transisi") : sameVolume ? Path.Combine(Store, "Work") :
+            Holding = legacy ? Path.Combine(Store, "Transisi") : sameVolume && !Portable ? Path.Combine(Store, "Work") :
                 Path.Combine(Path.GetDirectoryName(Source), ".Kunci-" + id.Substring(0, 16) + ".tmp");
             Local.Child(Holding, legacy ? Name : "Files");
             if (!legacy) Local.Child(Holding, Guid.Empty.ToString("N") + ".part");
@@ -73,7 +79,16 @@ namespace Kunci
         {
             folder = Local.PathOf(folder, 201);
             if (!folder.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase)) throw Local.Invalid();
-            return CheckSaved(new Vault(folder.Substring(0, folder.Length-6), true));
+            var source = folder.Substring(0, folder.Length-6);
+            if (File.Exists(folder))
+            {
+                Local.Parents(folder);
+                Local.Plain(folder);
+                Local.AllowLocation(source);
+                using (var file = Index.Open(folder)) SeekPortableIndex(file);
+                return ForLock(source, true);
+            }
+            return CheckSaved(new Vault(source, true, false));
         }
         static Vault CheckSaved(Vault v)
         {
@@ -88,6 +103,11 @@ namespace Kunci
         {
             if (guard != null) throw new InvalidOperationException();
             Local.Parents(Store);
+            if (Portable)
+            {
+                guard = Local.Exclusive(Store);
+                return;
+            }
             Local.Plain(Store); Local.Plain(Data); Local.Plain(Stage);
             string file = Path.Combine(Store, "Sesi");
             if (File.Exists(file)) Local.Plain(file);
@@ -123,24 +143,36 @@ namespace Kunci
         }
         public void EnsureLink()
         {
+            if (Portable)
+            {
+                if (!Saved) throw new IOException("Reconnect the drive containing the .kunci file.");
+                return;
+            }
             if (!File.Exists(Link)) MakeLink(Link, Reference);
         }
         public void Create(string password)
         {
             Local.AllowSource(Source);
+            if (!Portable && Local.UsePortable(Source))
+                throw new IOException("Select Portable lock to keep encrypted data on this drive.");
             if (legacy || Local.Within(Source, StorageRoot) || Local.Within(StorageRoot, Source))
                 throw new IOException("Choose a personal folder outside Kunci’s data directory.");
             if (String.IsNullOrWhiteSpace(password) || password.Length < 12)
                 throw new IOException("Use at least 12 characters.");
-            if (Directory.Exists(Store) || File.Exists(Store) || File.Exists(Link) || Directory.Exists(Link) ||
+            if (Directory.Exists(Store) || File.Exists(Store) || File.Exists(Source + ".lnk") || Directory.Exists(Source + ".lnk") ||
                 Directory.Exists(Source + ".kunci") || File.Exists(Source + ".kunci") ||
                 Directory.Exists(Holding) || File.Exists(Holding))
                 throw new IOException("A folder or shortcut already uses this name. Choose another name.");
             Progress("Checking folder…");
             var plan = Scan(Source);
-            CheckSpace(Store, plan.Sum(x => x.Length));
+            CheckSpace(Store, plan.Where(x => !x.Directory).Sum(x => Crypto.StoredSize(x.Length)));
             salt = Crypto.Random(32);
             key = Crypto.Derive(password, salt);
+            if (Portable)
+            {
+                CreatePortable(plan, password);
+                return;
+            }
             var appData = Path.GetDirectoryName(StorageRoot);
             Local.Parents(Path.GetDirectoryName(appData));
             if (!Directory.Exists(appData)) Local.NewDirectory(appData);
@@ -202,6 +234,15 @@ namespace Kunci
         }
         void Authenticate(string password)
         {
+            if (Portable)
+            {
+                long offset = SeekPortableIndex(guard);
+                salt = Index.Salt(guard);
+                key = Crypto.Derive(password, salt);
+                entries = Index.Read(guard, Name, PendingFolder, key);
+                SetOffsets(entries, offset);
+                return;
+            }
             using (var f = Index.Open(IndexPath))
             {
                 salt = Index.Salt(f);
@@ -339,6 +380,14 @@ namespace Kunci
             Restored = true;
             try
             {
+                if (Portable)
+                {
+                    Directory.Delete(container, false);
+                    Local.RemoveOnClose(guard);
+                    guard.Dispose();
+                    guard = null;
+                    return;
+                }
                 if (OwnLink()) File.Delete(Link);
                 if (!matches)
                 {
@@ -412,6 +461,13 @@ namespace Kunci
         string ObjectPath(Entry entry) { return Path.Combine(Data, entry.Id.ToString("N") + ".bin"); }
         void Verify(Entry e, Stream output)
         {
+            if (Portable)
+            {
+                guard.Position = e.Offset;
+                if (!Crypto.Same(Crypto.Transform(guard, output, key, e.Id, e.Length, false, false, true), e.Digest))
+                    throw new CryptographicException("The portable file failed verification.");
+                return;
+            }
             using (var f = Index.Open(ObjectPath(e)))
                 if (!Crypto.Same(Crypto.Transform(f, output, key, e.Id, e.Length, false, false), e.Digest))
                     throw new CryptographicException("The encrypted file does not match the original.");
@@ -450,24 +506,36 @@ namespace Kunci
             if (live.Count != lookup.Count || live.Any(x => !lookup.ContainsKey(x.Name) ||
                 x.Directory != lookup[x.Name].Directory))
                 throw new IOException("The folder contents changed. Check this location before trying again.\n" + PendingFolder);
-            using (var index = Index.Open(IndexPath))
+            // The portable index was authenticated from the still-exclusive file
+            // before moving the source. For a directory store, reopen its index.
+            var committed = entries;
+            if (!Portable)
             {
-                if (!Crypto.Same(Index.Salt(index), salt)) throw Local.Invalid();
-                var committed = Index.Read(index, Name, PendingFolder, key);
-                if (committed.Count != entries.Count) throw Local.Invalid();
-                int done = 0;
-                foreach (var e in committed.Where(x => !x.Directory))
+                using (var index = Index.Open(IndexPath))
                 {
-                    Entry current;
-                    if (!lookup.TryGetValue(e.Name, out current) || current.Id != e.Id ||
-                        !Crypto.Same(current.Digest, e.Digest)) throw Local.Invalid();
-                    Progress("Locking file " + (++done) + " of " + CountCache + "…");
-                    using (var saved = Index.Open(ObjectPath(e)))
-                    {
-                        if (!Crypto.Same(Crypto.Transform(saved, Stream.Null, key, e.Id, e.Length, false, false), e.Digest))
-                            throw Local.Invalid();
-                        Local.RemoveVerified(Local.Child(PendingFolder, e.Name), e.Digest);
-                    }
+                    if (!Crypto.Same(Index.Salt(index), salt)) throw Local.Invalid();
+                    committed = Index.Read(index, Name, PendingFolder, key);
+                    if (committed.Count != entries.Count) throw Local.Invalid();
+                }
+            }
+            int done = 0;
+            foreach (var e in committed.Where(x => !x.Directory))
+            {
+                Entry current;
+                if (!lookup.TryGetValue(e.Name, out current) || current.Id != e.Id ||
+                    !Crypto.Same(current.Digest, e.Digest)) throw Local.Invalid();
+                Progress("Locking file " + (++done) + " of " + CountCache + "…");
+                if (Portable)
+                {
+                    Verify(e, Stream.Null);
+                    Local.RemoveVerified(Local.Child(PendingFolder, e.Name), e.Digest);
+                    continue;
+                }
+                using (var saved = Index.Open(ObjectPath(e)))
+                {
+                    if (!Crypto.Same(Crypto.Transform(saved, Stream.Null, key, e.Id, e.Length, false, false), e.Digest))
+                        throw Local.Invalid();
+                    Local.RemoveVerified(Local.Child(PendingFolder, e.Name), e.Digest);
                 }
             }
             foreach (var e in entries.Where(x => x.Directory).Reverse())
@@ -478,7 +546,7 @@ namespace Kunci
             }
             Directory.Delete(PendingFolder, false);
             Directory.Delete(Holding, false);
-            if (Directory.EnumerateFileSystemEntries(Stage).Any())
+            if (!Portable && Directory.EnumerateFileSystemEntries(Stage).Any())
                 throw new IOException("A temporary copy remains. Check this location.\n" + Stage);
         }
         public void Dispose()

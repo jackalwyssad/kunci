@@ -12,7 +12,7 @@ try {
     $compiler = Join-Path $framework 'csc.exe'
     $common = @('/nologo','/codepage:65001','/platform:x64','/optimize+',"/lib:$framework\WPF",
       '/r:PresentationCore.dll','/r:PresentationFramework.dll','/r:WindowsBase.dll','/r:System.Xaml.dll')
-    $core = @('src\Crypto.cs','src\Local.cs','src\Index.cs','src\Vault.cs')
+    $core = @('src\Crypto.cs','src\Local.cs','src\Index.cs','src\Vault.cs','src\Portable.cs')
     & $compiler @common /out:.build\Icon.exe src\Icon.cs
     if ($LASTEXITCODE) { throw 'Icon compiler failed.' }
     & '.\.build\Icon.exe'

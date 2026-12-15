@@ -55,7 +55,7 @@
                   Foreground="#264572" BorderBrush="#D8E1F0"/>
         </StackPanel>
       </Border>
-      <TextBlock Text="Kunci 0.5.0  ·  Windows x64  ·  Current user" TextAlignment="Center" FontSize="12"
+      <TextBlock Text="Kunci 0.6.0  ·  Windows x64  ·  Current user" TextAlignment="Center" FontSize="12"
                  Foreground="#506582" Margin="0,13,0,0"/>
     </StackPanel>
   </ScrollViewer>

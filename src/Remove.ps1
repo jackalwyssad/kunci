@@ -24,6 +24,22 @@ try {
         Remove-Item -LiteralPath ($menu + '\command')
         Remove-Item -LiteralPath $menu
     }
+    $type = 'HKCU:\Software\Classes\Kunci.Portable.1'
+    $extension = 'HKCU:\Software\Classes\.kunci'
+    $handler = Get-Item -LiteralPath ($type + '\shell\open\command') -ErrorAction SilentlyContinue
+    if ($handler -and $handler.GetValue('') -eq ('"' + $env:KunciFile + '" --open "%1"') -and
+        (Get-Item -LiteralPath $type).GetValue('KunciOwner') -eq 'Kunci.Desktop.1') {
+        $mapping = Get-Item -LiteralPath $extension -ErrorAction SilentlyContinue
+        if ($mapping -and $mapping.GetValue('') -eq 'Kunci.Portable.1') {
+            $writable = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\.kunci', $true)
+            try { $writable.DeleteValue('', $false) } finally { $writable.Dispose() }
+            if ($mapping.ValueCount -eq 0 -and $mapping.SubKeyCount -eq 0) { Remove-Item -LiteralPath $extension }
+        }
+        foreach ($suffix in '\shell\open\command','\shell\open','\shell','\DefaultIcon','') {
+            $owned = Get-Item -LiteralPath ($type + $suffix) -ErrorAction SilentlyContinue
+            if ($owned -and $owned.SubKeyCount -eq 0) { Remove-Item -LiteralPath ($type + $suffix) }
+        }
+    }
     $installDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Kunci'
     $managed = $entry -and $entry.SetupHash -eq $env:KunciHash -and
         $env:KunciFile -eq (Join-Path $installDir 'Kunci.exe')

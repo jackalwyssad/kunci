@@ -91,13 +91,21 @@ namespace Kunci
             }
         }
 
-        // GCM nonce = block number || total plaintext length. Even an empty file has a tag.
-        // Object IDs are random (128 bits), never reused to write another stream.
-        public static byte[] Transform(Stream input, Stream output, byte[] master, Guid id,
-            long length, bool encrypt, bool index)
+        public static long StoredSize(long length)
         {
             if (length < 0 || length > (long)Block * uint.MaxValue)
                 throw new InvalidDataException("Invalid file size.");
+            return length + Math.Max(1L, (length + Block - 1) / Block) * TagLength;
+        }
+
+        // GCM nonce = block number || total plaintext length. Even an empty file has a tag.
+        // Object IDs are random (128 bits), never reused to write another stream.
+        public static byte[] Transform(Stream input, Stream output, byte[] master, Guid id,
+            long length, bool encrypt, bool index, bool embedded = false)
+        {
+            long storedSize = StoredSize(length);
+            if (embedded && (encrypt || index)) throw Local.Invalid();
+            long end = embedded ? checked(input.Position + storedSize) : 0;
             var context = Encoding.ASCII.GetBytes((index ? "Kunci/index/" : "Kunci/file/") + id.ToString("N"));
             byte[] subkey;
             using (var hmac = new HMACSHA256(master)) subkey = hmac.ComputeHash(context);
@@ -141,7 +149,8 @@ namespace Kunci
                         if (encrypt) output.Write(tag, 0, tag.Length);
                         remaining -= n;
                     } while (remaining > 0);
-                    if (input.ReadByte() != -1) throw new InvalidDataException("The file size changed.");
+                    if (embedded ? input.Position != end : input.ReadByte() != -1)
+                        throw new InvalidDataException("The file size changed.");
                     hash.TransformFinalBlock(new byte[0], 0, 0);
                     return hash.Hash;
                 }
