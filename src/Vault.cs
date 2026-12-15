@@ -10,6 +10,9 @@ namespace Kunci
     sealed class Vault : IDisposable
     {
         public const string Header = "Index.kunci";
+        const string ShortcutDescription = "Unlock folder with Kunci";
+        // Versions 0.1 and 0.2 used this description to identify their shortcuts.
+        const string LegacyShortcutDescription = "Buka folder dengan Kunci";
         public readonly string Source, Store, Link, Name, Data, Working, Holding, Stage, IndexPath;
         public string OpenFolder { get { return Path.Combine(Working, Name); } }
         public string PendingFolder { get { return Path.Combine(Holding, Name); } }
@@ -58,7 +61,7 @@ namespace Kunci
             try { guard = new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException)
             {
-                throw new IOException("Folder sedang dipakai. Periksa jendela Kunci lainnya.");
+                throw new IOException("This folder is in use. Check other Kunci windows.");
             }
         }
         static void MakeLink(string link, string folder)
@@ -74,7 +77,7 @@ namespace Kunci
                 shortcut.Arguments = "--open \"" + folder + "\"";
                 shortcut.WorkingDirectory = Path.GetDirectoryName(exe);
                 shortcut.IconLocation = exe + ",0";
-                shortcut.Description = "Buka folder dengan Kunci";
+                shortcut.Description = ShortcutDescription;
                 shortcut.Save();
                 File.Move(temp, link);
             }
@@ -92,10 +95,10 @@ namespace Kunci
         {
             Local.AllowSource(Source);
             if (String.IsNullOrWhiteSpace(password) || password.Length < 12)
-                throw new IOException("Gunakan setidaknya 12 karakter.");
+                throw new IOException("Use at least 12 characters.");
             if (Directory.Exists(Store) || File.Exists(Store) || File.Exists(Link) || Directory.Exists(Link))
-                throw new IOException("Nama ini sudah dipakai untuk data atau pintasan lain. Pilih nama berbeda.");
-            Progress("Memeriksa folder…");
+                throw new IOException("A folder or shortcut already uses this name. Choose another name.");
+            Progress("Checking folder…");
             var plan = Scan(Source);
             CheckSpace(plan.Sum(x => x.Length));
             salt = Crypto.Random(32);
@@ -136,7 +139,7 @@ namespace Kunci
         {
             long available = new DriveInfo(Path.GetPathRoot(Store)).AvailableFreeSpace;
             if (needed > available - 1024*1024)
-                throw new IOException("Ruang kosong tidak cukup. Sisakan ruang setidaknya sebesar isi folder.");
+                throw new IOException("Free up at least as much disk space as the size of the folder.");
         }
         void Authenticate(string password)
         {
@@ -150,10 +153,10 @@ namespace Kunci
         public void Unlock(string password)
         {
             Enter();
-            Progress("Memeriksa kata sandi…");
+            Progress("Checking password…");
             Authenticate(password);
             if (Directory.Exists(Source) || File.Exists(Source))
-                throw new IOException("Lokasi asli sudah terisi. Pindahkan dulu item yang ada di " + Source);
+                throw new IOException("The original location is occupied. Move the existing item at " + Source + " before trying again.");
             if (IsOpen)
             {
                 Local.Parents(OpenFolder);
@@ -169,7 +172,7 @@ namespace Kunci
             int verified = 0;
             foreach (var item in entries.Where(x => !x.Directory))
             {
-                Progress("Memeriksa berkas " + (++verified) + " dari " + CountCache + "…");
+                Progress("Verifying file " + (++verified) + " of " + CountCache + "…");
                 Verify(item, Stream.Null);
             }
             if (!Incomplete) Local.NewDirectory(Holding);
@@ -187,14 +190,14 @@ namespace Kunci
                     Local.Plain(p);
                     continue;
                 }
-                Progress("Membuka berkas " + (++i) + " dari " + CountCache + "…");
+                Progress("Decrypting file " + (++i) + " of " + CountCache + "…");
                 if (File.Exists(p))
                 {
                     // A verified file left by a previous interrupted operation.
                     Local.Plain(p);
                     using (var f = Index.Open(p))
                         if (!Crypto.Same(Local.Hash(f), e.Digest))
-                            throw new IOException("Salinan dalam Transisi berbeda. Simpan salinan itu di lokasi lain sebelum melanjutkan.");
+                            throw new IOException("This copy differs from the encrypted file. Save it elsewhere before continuing.\n" + p);
                     continue;
                 }
                 string part = Path.Combine(Stage, e.Id.ToString("N") + ".part");
@@ -202,7 +205,7 @@ namespace Kunci
                 {
                     using (var f = Index.Open(part))
                         if (!Crypto.Same(Local.Hash(f), e.Digest))
-                            throw new IOException("Salinan di folder Sementara tidak cocok. Periksa salinan itu dahulu.");
+                            throw new IOException("This temporary copy differs from the encrypted file. Check it before continuing.\n" + part);
                 }
                 else using (var output = Local.BeginRestore(part))
                 {
@@ -244,7 +247,8 @@ namespace Kunci
             dynamic shortcut = shell.CreateShortcut(Link);
             try
             {
-                return shortcut.Description == "Buka folder dengan Kunci" &&
+                string description = shortcut.Description;
+                return (description == ShortcutDescription || description == LegacyShortcutDescription) &&
                     Local.Paths.Equals((string)shortcut.Arguments, "--open \"" + Store + "\"");
             }
             finally
@@ -256,13 +260,13 @@ namespace Kunci
 
         void RestoreOriginal(string restored, string container)
         {
-            Progress("Memeriksa hasil pemulihan…");
+            Progress("Checking restored files…");
             bool matches = false;
             try { matches = MatchesSnapshot(restored); }
             catch (FileNotFoundException) { if (container != Working) throw; }
             catch (DirectoryNotFoundException) { if (container != Working) throw; }
             if (!matches && container != Working)
-                throw new IOException("Isi hasil pemulihan berubah. Salinan terenkripsi masih tersimpan.");
+                throw new IOException("The restored files changed. Kunci kept the encrypted copy.");
 
             // Same volume rename commits the complete tree. Move never merges with a new destination.
             Local.Parents(restored);
@@ -273,14 +277,14 @@ namespace Kunci
                 if (OwnLink()) File.Delete(Link);
                 if (!matches)
                 {
-                    CleanupWarning = "Perubahan sesi lama dipulihkan. Cadangan lama tetap ada di " + Store;
+                    CleanupWarning = "Changes from the earlier session were restored. The previous backup is still in " + Store;
                     return;
                 }
                 RemoveStore(container);
             }
             catch (Exception ex)
             {
-                CleanupWarning = "Folder sudah kembali. Sebagian data Kunci masih ada di " + Store + ". " + ex.Message;
+                CleanupWarning = "Folder restored. Some Kunci data remains in " + Store + ". " + ex.Message;
             }
         }
 
@@ -298,7 +302,7 @@ namespace Kunci
                 Directory.EnumerateFileSystemEntries(Stage).Any() ||
                 !new HashSet<string>(files, Local.Paths).SetEquals(Directory.EnumerateFileSystemEntries(Data)) ||
                 guard.Length != 0)
-                throw new IOException("Ada item tambahan yang perlu diperiksa.");
+                throw new IOException("Check the unexpected items in the encrypted folder.");
             foreach (var path in files) Local.CheckItem(path, false);
             Local.CheckItem(IndexPath, false);
             Local.CheckItem(session, false);
@@ -334,7 +338,7 @@ namespace Kunci
                     if (!dir) using (var input = Local.Exclusive(p)) size = input.Length;
                     list.Add(new Entry { Name = relative, Time = File.GetLastWriteTimeUtc(p).Ticks,
                         Length = size, Id = dir ? Guid.Empty : Guid.NewGuid() });
-                    if (list.Count > 200000) throw new IOException("Batas 200.000 item terlampaui.");
+                    if (list.Count > 200000) throw new IOException("The folder exceeds the limit of 200,000 items.");
                 }
             }
             return list;
@@ -344,7 +348,7 @@ namespace Kunci
         {
             using (var f = Index.Open(ObjectPath(e)))
                 if (!Crypto.Same(Crypto.Transform(f, output, key, e.Id, e.Length, false, false), e.Digest))
-                    throw new CryptographicException("Isi berkas terenkripsi tidak cocok.");
+                    throw new CryptographicException("The encrypted file does not match the original.");
         }
         int countCache = -1;
         int CountCache { get { return countCache < 0 ? (countCache = Count) : countCache; } }
@@ -353,7 +357,7 @@ namespace Kunci
             int index = 0, count = plan.Count(x => !x.Directory);
             foreach (var e in plan.Where(x => !x.Directory))
             {
-                Progress("Mengenkripsi dan memeriksa " + (++index) + " dari " + count + " berkas…");
+                Progress("Encrypting and verifying file " + (++index) + " of " + count + "…");
                 using (var f = Local.Exclusive(Local.Child(Source, e.Name)))
                 {
                     e.Length = f.Length;
@@ -373,13 +377,13 @@ namespace Kunci
         }
         void CleanVerified()
         {
-            Progress("Mengunci folder…");
+            Progress("Locking folder…");
             Local.Parents(PendingFolder);
             var live = Scan(PendingFolder);
             var lookup = entries.ToDictionary(x => x.Name, Local.Paths);
             if (live.Count != lookup.Count || live.Any(x => !lookup.ContainsKey(x.Name) ||
                 x.Directory != lookup[x.Name].Directory))
-                throw new IOException("Isi folder berubah. Periksa folder Transisi sebelum mencoba kembali.");
+                throw new IOException("The folder contents changed. Check this location before trying again.\n" + PendingFolder);
             using (var index = Index.Open(IndexPath))
             {
                 if (!Crypto.Same(Index.Salt(index), salt)) throw Local.Invalid();
@@ -391,7 +395,7 @@ namespace Kunci
                     Entry current;
                     if (!lookup.TryGetValue(e.Name, out current) || current.Id != e.Id ||
                         !Crypto.Same(current.Digest, e.Digest)) throw Local.Invalid();
-                    Progress("Mengunci berkas " + (++done) + " dari " + CountCache + "…");
+                    Progress("Locking file " + (++done) + " of " + CountCache + "…");
                     using (var saved = Index.Open(ObjectPath(e)))
                     {
                         if (!Crypto.Same(Crypto.Transform(saved, Stream.Null, key, e.Id, e.Length, false, false), e.Digest))
@@ -409,7 +413,7 @@ namespace Kunci
             Directory.Delete(PendingFolder, false);
             Directory.Delete(Holding, false);
             if (Directory.EnumerateFileSystemEntries(Stage).Any())
-                throw new IOException("Salinan sementara masih ada. Periksa folder Sementara di penyimpanan Kunci.");
+                throw new IOException("A temporary copy remains. Check this location.\n" + Stage);
         }
         public void Dispose()
         {

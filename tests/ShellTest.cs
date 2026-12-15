@@ -30,12 +30,15 @@ namespace Kunci
                 var menu = installed
                     ? new ProcessStartInfo(folder) { Verb = "Kunci.Folder", UseShellExecute = true }
                     : new ProcessStartInfo(exe, "--folder \"" + folder + "\"") { UseShellExecute = false };
-                VerifyPrompt(menu, exe, "Buat kata sandi", folder);
+                VerifyPrompt(menu, exe, "Create a password", folder);
+                if (installed && !Equals(Microsoft.Win32.Registry.GetValue(
+                    @"HKEY_CLASSES_ROOT\Directory\shell\Kunci.Folder", "", null), "Lock with Kunci"))
+                    throw new Exception("Expected the English Explorer menu label.");
                 if (File.ReadAllText(Path.Combine(folder, "contoh.txt")) != "uji" ||
                     Directory.Exists(folder + ".kunci") || File.Exists(folder + ".lnk"))
-                    throw new Exception("Memilih menu mengubah folder sebelum persetujuan.");
-                Console.WriteLine(installed ? "OK   Menu Explorer membuka formulir untuk folder yang tepat tanpa mengubah data"
-                    : "OK   --folder membuka formulir tanpa mengubah data (menu belum dipasang)");
+                    throw new Exception("The menu command changed the folder before confirmation.");
+                Console.WriteLine(installed ? "OK   Explorer opened the password prompt for the correct folder without changing it"
+                    : "OK   --folder opened the prompt without changing data (menu not installed here)");
                 string path;
                 using (var v = new Vault(folder))
                 {
@@ -48,7 +51,7 @@ namespace Kunci
                 link.WorkingDirectory = Path.GetDirectoryName(exe);
                 link.Save();
 
-                VerifyPrompt(new ProcessStartInfo(path) { UseShellExecute = true }, exe, "Buka folder", path);
+                VerifyPrompt(new ProcessStartInfo(path) { UseShellExecute = true }, exe, "Unlock folder", path);
                 Console.WriteLine("OK   Windows shortcut opened Kunci.exe, password prompt verified");
                 return 0;
             }
@@ -94,7 +97,7 @@ namespace Kunci
                         if (found) return;
                         if (app.HasExited) break;
                     }
-                    throw new Exception("Formulir tidak ditemukan. " + title);
+                    throw new Exception("Could not find the password prompt. " + title);
                 }
                 finally
                 {

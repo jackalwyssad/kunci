@@ -35,7 +35,7 @@ public:
     ULONG STDMETHODCALLTYPE Release() override { return InterlockedDecrement(&references); }
 
     HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*, PWSTR* title) override {
-        return SHStrDupW(L"Kunci folder ini", title);
+        return SHStrDupW(L"Lock with Kunci", title);
     }
     HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, PWSTR* icon) override {
         *icon = nullptr;

@@ -69,14 +69,14 @@ namespace Kunci
                         // Explorer may pass the selected folder as the process working directory.
                         Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
                         string path = Local.PathOf(args[1]);
-                        if (!Directory.Exists(path)) throw new IOException("Folder yang dipilih tidak tersedia.");
+                        if (!Directory.Exists(path)) throw new IOException("The selected folder is unavailable.");
                         app.Pick(path);
                     });
                 Application.Current.Run(app.Window);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Kunci berhenti. Periksa folder sebelum melanjutkan.\n\n" +
+                MessageBox.Show("Kunci stopped. Check the folder before continuing.\n\n" +
                     ex.GetBaseException().Message, "Kunci", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -137,6 +137,7 @@ namespace Kunci
             };
             Microsoft.Win32.SystemEvents.SessionSwitch += SessionChanged;
             Home();
+            if (explorerIntegration.IsChecked == true) Try(ExplorerMenu.RefreshLegacyLabel);
         }
         void SessionChanged(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
         {
@@ -177,7 +178,7 @@ namespace Kunci
             Visible("FolderIcon", glyph == "\uE8B7");
             ((ScrollViewer)Window.Content).ScrollToTop();
             Text("ActionText", action); secondary.Content = second;
-            Text("Label", page == Page.Create ? "Kata sandi baru  ·  minimal 12 karakter" : "Kata sandi");
+            Text("Label", page == Page.Create ? "New password  ·  at least 12 characters" : "Password");
             if (vault != null)
             {
                 Text("FolderName", vault.Name);
@@ -194,8 +195,8 @@ namespace Kunci
             vault = null;
             removing = false;
             results = null; list.ItemsSource = null;
-            Show(Page.Home, "Kunci folder pribadi", "Pilih atau seret satu folder ke sini untuk melindungi isinya dengan kata sandi.",
-                "\uE8B7", "Pilih folder", "Cari folder terkunci");
+            Show(Page.Home, "Lock a folder", "Select a folder or drag it here. You’ll choose a password to protect the files inside.",
+                "\uE8B7", "Select folder", "Find locked folder");
             Try(delegate { explorerIntegration.IsChecked = ExplorerMenu.Enabled; });
         }
         internal void Select(Vault selected, bool create)
@@ -203,16 +204,16 @@ namespace Kunci
             vault = selected;
             if (create) vault.Track = installation.Track;
             if (create)
-                Show(Page.Create, "Buat kata sandi", "Folder akan diganti dengan pintasan bergembok. Klik dua kali untuk membukanya.",
-                    "\uE72E", "Kunci folder", null);
+                Show(Page.Create, "Create a password", "Kunci will replace this folder with a padlock shortcut. Double-click it to unlock the folder.",
+                    "\uE72E", "Lock folder", null);
             else
             {
-                string note = "Folder akan kembali ke lokasi semula dan tetap terbuka sampai Anda menguncinya lagi.";
-                if (vault.IsOpen) note = "Sesi versi lama terdeteksi. Tutup sesi itu dahulu, lalu buka dengan sandi untuk memulihkan folder.";
-                else if (vault.Incomplete) note = "Proses sebelumnya terputus. Sebagian isi bisa terbaca. Masukkan sandi untuk memulihkan folder.";
+                string note = "Your folder will return to its original location and stay unlocked until you lock it again.";
+                if (vault.IsOpen) note = "Close the session in the older version of Kunci, then enter your password to restore the folder.";
+                else if (vault.Incomplete) note = "The last operation was interrupted. Some files may be readable. Enter your password to restore the folder.";
                 if (removing)
-                    note = "Masukkan sandi folder ini untuk mengembalikannya ke lokasi semula sebelum menghapus Kunci.";
-                Show(Page.Open, removing ? "Buka sebelum menghapus" : "Buka folder", note, "\uE785", "Buka folder", null);
+                    note = "Enter this folder’s password to restore it to its original location before uninstalling Kunci.";
+                Show(Page.Open, removing ? "Unlock before uninstalling" : "Unlock folder", note, "\uE785", "Unlock folder", null);
                 if (!File.Exists(vault.Link)) Text("FolderPath", vault.Store);
             }
         }
@@ -224,16 +225,16 @@ namespace Kunci
             {
                 string store = pending[0];
                 if (!Directory.Exists(store))
-                    throw new IOException("Sambungkan drive atau kembalikan penyimpanan ke " + store + " untuk melanjutkan.");
+                    throw new IOException("Reconnect the drive or return the encrypted folder to " + store + " to continue.");
                 var selected = Vault.FromStore(store);
                 removing = true;
                 Select(selected, false);
-                Text("Label", "Kata sandi  ·  " + pending.Count + " folder tersisa");
+                Text("Label", "Password  ·  " + pending.Count + (pending.Count == 1 ? " folder left" : " folders left"));
                 return;
             }
             installation.CheckRemoval();
-            Show(Page.Remove, "Hapus Kunci?", "Semua folder tercatat sudah terbuka. Pastikan folder versi lama juga sudah dibuka. Kunci.exe akan dihapus dan menu dinonaktifkan.",
-                "\uE74D", "Hapus aplikasi", "Batal");
+            Show(Page.Remove, "Uninstall Kunci?", "All registered folders are unlocked. Check that you’ve also unlocked any older folders. Uninstalling will delete Kunci.exe and disable the right-click menu.",
+                "\uE74D", "Uninstall", "Cancel");
         }
         void Pick(string path)
         {
@@ -258,12 +259,12 @@ namespace Kunci
                 .Where(x => x.EndsWith(".kunci",StringComparison.OrdinalIgnoreCase) &&
                     (File.GetAttributes(x) & FileAttributes.ReparsePoint) == 0 &&
                     File.Exists(Path.Combine(x, Vault.Header))).OrderBy(x => x).ToArray();
-            if (results.Length == 0) throw new IOException("Tidak ada data Kunci di lokasi ini. Pilih folder tempat pintasan dibuat.");
+            if (results.Length == 0) throw new IOException("No locked folders found here. Select the folder where the shortcut was created.");
             if (results.Length == 1) { Pick(results[0]); return; }
             list.ItemsSource = results.Select(Path.GetFileNameWithoutExtension).ToArray();
             list.SelectedIndex = 0;
-            Show(Page.List, "Pilih folder terkunci", "Pilih nama folder untuk memasukkan kata sandi.",
-                "\uE72E", "Lanjutkan", "Cari di lokasi lain");
+            Show(Page.List, "Choose a locked folder", "Select a folder, then continue to enter its password.",
+                "\uE72E", "Continue", "Look elsewhere");
         }
         void Primary()
         {
@@ -274,8 +275,8 @@ namespace Kunci
                 case Page.Done: Reveal(); return;
                 case Page.Restored: openFolder(vault.Source); return;
                 case Page.Remove:
-                    if (MessageBox.Show(Window, "Hapus " + Assembly.GetEntryAssembly().Location + " dari komputer ini?",
-                        "Hapus Kunci", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                    if (MessageBox.Show(Window, "Remove " + Assembly.GetEntryAssembly().Location + " from this computer?",
+                        "Uninstall Kunci", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
                     {
                         installation.Remove();
                         Window.Close();
@@ -283,12 +284,12 @@ namespace Kunci
                     return;
                 case Page.Create:
                     if (password.Password.Length < 12 || String.IsNullOrWhiteSpace(password.Password))
-                        throw new IOException("Gunakan minimal 12 karakter untuk kata sandi.");
-                    if (password.Password != confirmation.Password) throw new IOException("Kedua kata sandi belum sama.");
-                    if (consent.IsChecked != true) throw new IOException("Baca dan centang persetujuan setelah membuat cadangan.");
+                        throw new IOException("Use at least 12 characters for your password.");
+                    if (password.Password != confirmation.Password) throw new IOException("The passwords don’t match.");
+                    if (consent.IsChecked != true) throw new IOException("Back up your files, then check the box to confirm.");
                     break;
                 case Page.Open:
-                    if (password.Password.Length == 0) throw new IOException("Masukkan kata sandi.");
+                    if (password.Password.Length == 0) throw new IOException("Enter your password.");
                     break;
             }
             Run();
@@ -336,7 +337,7 @@ namespace Kunci
             password.Clear(); confirmation.Clear();
             SetError(null);
             Busy(true);
-            Text("Detail","Menyiapkan folder…");
+            Text("Detail","Preparing folder…");
             job.Progress = Report;
             int count = 0;
             string warning = null;
@@ -348,7 +349,7 @@ namespace Kunci
                         bool acquired;
                         try { acquired = mutex.WaitOne(0); }
                         catch (AbandonedMutexException) { acquired = true; }
-                        if (!acquired) throw new IOException("Tunggu proses Kunci lainnya selesai.");
+                        if (!acquired) throw new IOException("Wait for the other Kunci operation to finish.");
                         try
                         {
                             if (operation == Page.Create) job.Create(pass);
@@ -367,15 +368,15 @@ namespace Kunci
             catch (Exception ex)
             {
                 if (job.Restored)
-                    warning = "Folder sudah dipulihkan. " + ex.Message;
+                    warning = "The folder has been restored. " + ex.Message;
                 else
                 {
                     string message = ex.Message;
                     if (operation == Page.Create && Directory.Exists(job.Source))
                     {
                         Home();
-                        message += "\nFolder asli masih ada.";
-                        if (Directory.Exists(job.Store)) message += " Periksa " + job.Store;
+                        message += "\nThe original folder is still in place.";
+                        if (Directory.Exists(job.Store)) message += " Check " + job.Store;
                     }
                     else if (job.Saved) Select(job, false);
                     else Home();
@@ -393,25 +394,25 @@ namespace Kunci
             {
                 if (removing && warning == null) { Try(BeginRemoval); return; }
                 removing = false;
-                Show(Page.Restored, "Folder terbuka", "Folder kembali ke lokasi semula. Gunakan menu klik kanan untuk menguncinya lagi.",
-                    "\uE8B7", "Buka di File Explorer", "Kembali ke beranda");
+                Show(Page.Restored, "Folder unlocked", "Your folder is back in its original location. To lock it again, right-click it and choose Lock with Kunci.",
+                    "\uE8B7", "Open in File Explorer", "Back to home");
                 Try(delegate { openFolder(job.Source); });
                 if (warning != null) SetError(warning);
                 return;
             }
-            Text("Status", count + " berkas terenkripsi");
-            Show(Page.Done, "Folder terkunci", "Klik dua kali pintasan bergembok dan masukkan sandi untuk mengembalikan folder.",
-                "\uE8B7", "Tampilkan pintasan", "Kembali ke beranda");
+            Text("Status", count + (count == 1 ? " file encrypted" : " files encrypted"));
+            Show(Page.Done, "Folder locked", "Double-click the padlock shortcut and enter your password to restore the folder.",
+                "\uE8B7", "Show shortcut", "Back to home");
         }
         void Help()
         {
             MessageBox.Show(Window,
-                "1. Cadangkan data. Klik kanan satu folder di drive NTFS lokal, lalu pilih Kunci folder ini.\n\n" +
-                "2. Buka pintasan bergembok dengan kata sandi. Folder kembali ke lokasi asal dan tetap terbuka sampai Anda menguncinya lagi.\n\n" +
-                "3. Saat terkunci, data ada di folder tersembunyi Nama.kunci. Jangan hapus isinya. Jika pintasan hilang, gunakan Cari folder terkunci.\n\n" +
-                "4. Pilih Hapus Kunci untuk membuka setiap folder yang tercatat dengan sandinya sebelum menghapus aplikasi. Buka folder versi lama yang belum tercatat secara manual.\n\n" +
-                "Sandi yang hilang tidak bisa dipulihkan. Menghapus berkas EXE secara langsung melewati proses ini.",
-                "Panduan Kunci", MessageBoxButton.OK, MessageBoxImage.Information);
+                "1. Back up your files. Select a folder on a local NTFS drive or drag it into Kunci. If the right-click menu is enabled, choose Lock with Kunci.\n\n" +
+                "2. Double-click the padlock shortcut and enter your password. The folder returns to its original location and stays unlocked until you lock it again.\n\n" +
+                "3. Kunci stores locked files in a hidden folder such as Photos.kunci. Keep that folder intact. If the shortcut is missing, choose Find locked folder.\n\n" +
+                "4. Choose Uninstall Kunci to unlock each registered folder with its password before removing the app. Unlock any unregistered folders from older versions manually.\n\n" +
+                "Lost passwords can’t be recovered. Deleting Kunci.exe directly skips the uninstall checks.",
+                "Kunci help", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

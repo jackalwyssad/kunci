@@ -82,10 +82,10 @@
       </StackPanel>
       <Button x:Name="Back" Visibility="Collapsed" HorizontalAlignment="Left" Style="{StaticResource link}">
         <StackPanel Orientation="Horizontal">
-          <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72B;" Margin="0,3,8,0"/><TextBlock Text="Kembali"/>
+          <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72B;" Margin="0,3,8,0"/><TextBlock Text="Back"/>
         </StackPanel>
       </Button>
-      <Button x:Name="Help" Content="Panduan" HorizontalAlignment="Right" Style="{StaticResource link}"/>
+      <Button x:Name="Help" Content="Help" HorizontalAlignment="Right" Style="{StaticResource link}"/>
     </Grid>
     <Border Grid.Row="1" Background="White" CornerRadius="18" BorderThickness="1" BorderBrush="#DDE5F1" Padding="28,23,28,26">
       <StackPanel>
@@ -119,14 +119,14 @@
           </Grid>
         </Border>
         <StackPanel x:Name="Credentials" Visibility="Collapsed">
-          <TextBlock x:Name="Label" FontWeight="SemiBold" Text="Kata sandi"/>
-          <PasswordBox x:Name="Password" AutomationProperties.Name="Kata sandi"/>
+          <TextBlock x:Name="Label" FontWeight="SemiBold" Text="Password"/>
+          <PasswordBox x:Name="Password" AutomationProperties.Name="Password"/>
           <StackPanel x:Name="Repeat">
-            <TextBlock FontWeight="SemiBold" Text="Ulangi kata sandi"/>
-            <PasswordBox x:Name="Confirmation" AutomationProperties.Name="Ulangi kata sandi"/>
+            <TextBlock FontWeight="SemiBold" Text="Confirm password"/>
+            <PasswordBox x:Name="Confirmation" AutomationProperties.Name="Confirm password"/>
             <CheckBox x:Name="Consent" Margin="0,2,0,15" Cursor="Hand" VerticalContentAlignment="Center">
               <TextBlock MaxWidth="339" Margin="5,0,0,0" TextWrapping="Wrap" Foreground="#415778" FontSize="13"
-                Text="Saya sudah punya cadangan. Hapus salinan asli setelah enkripsi terverifikasi. Sandi yang hilang tidak bisa dipulihkan."/>
+                Text="I have a backup. Delete the originals after verifying the encrypted files. Lost passwords can’t be recovered."/>
             </CheckBox>
           </StackPanel>
         </StackPanel>
@@ -156,16 +156,16 @@
           <CheckBox x:Name="ExplorerIntegration" Margin="0,17,0,0" Cursor="Hand"
                     HorizontalAlignment="Center" VerticalContentAlignment="Center"
                     Foreground="#415778" FontSize="13"
-                    ToolTip="Klik kanan satu folder lalu pilih Kunci folder ini.">
-            <TextBlock Margin="5,0,0,0" Text="Tampilkan Kunci di menu klik kanan folder"/>
+                    ToolTip="Right-click a folder and choose Lock with Kunci.">
+            <TextBlock Margin="5,0,0,0" Text="Show Kunci in the folder context menu"/>
           </CheckBox>
-          <Button x:Name="Remove" Content="Hapus Kunci" Style="{StaticResource link}" Margin="0,9,0,0" HorizontalAlignment="Center"/>
+          <Button x:Name="Remove" Content="Uninstall Kunci" Style="{StaticResource link}" Margin="0,9,0,0" HorizontalAlignment="Center"/>
         </StackPanel>
       </StackPanel>
     </Border>
     <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
       <TextBlock FontFamily="Segoe MDL2 Assets" Foreground="#556E91" Text="&#xE72E;" FontSize="13" Margin="1,2,7,0"/>
-      <TextBlock x:Name="Footnote" FontSize="12" Foreground="#506582" Text="Enkripsi AES-256  ·  Disimpan di komputer ini"/>
+      <TextBlock x:Name="Footnote" FontSize="12" Foreground="#506582" Text="AES-256 encryption  ·  Stored on this PC"/>
     </StackPanel>
   </Grid>
   </ScrollViewer>

@@ -30,9 +30,9 @@ namespace Kunci
                 if (((FrameworkElement)w.FindName("Busy")).Visibility != Visibility.Visible) break;
             }
             var error = ((TextBlock)w.FindName("Error")).Text;
-            if ((wrongPassword ? !error.Contains("Kata sandi salah") : error.Length > 0) ||
+            if ((wrongPassword ? !error.Contains("Incorrect password") : error.Length > 0) ||
                 ((TextBlock)w.FindName("TitleText")).Text != expected)
-                throw new Exception("UI: " + expected + " gagal. " + error);
+                throw new Exception("UI: " + expected + " failed. " + error);
         }
         static void Render(App app, string name)
         {
@@ -64,46 +64,46 @@ namespace Kunci
                 app.Window.Left = -28000; app.Window.Top = -28000;
                 app.Window.Show();
                 Render(app,"Home");
-                var demo = new Vault(Path.GetFullPath(@"Contoh\Berkas pribadi"));
+                var demo = new Vault(Path.Combine(Path.GetPathRoot(Environment.SystemDirectory), @"Personal\Travel photos"));
                 app.Select(demo, true); Render(app,"Create");
                 app.Select(demo, false); Render(app,"Open");
                 var temp = Path.GetFullPath(@".build\ui-" + Guid.NewGuid().ToString("N"));
-                var path = Path.Combine(temp,"Berkas pribadi");
+                var path = Path.Combine(temp,"Personal files");
                 Directory.CreateDirectory(path);
                 try
                 {
-                    File.WriteAllText(Path.Combine(path, "uji.txt"), "isi");
+                    File.WriteAllText(Path.Combine(path, "sample.txt"), "sample");
                     string pass = Guid.NewGuid().ToString("N");
                     app.Select(new Vault(path),true);
-                    Submit(app,pass,true,"Folder terkunci"); Render(app,"Done");
+                    Submit(app,pass,true,"Folder locked"); Render(app,"Done");
                     app.Select(Vault.FromStore(path + ".kunci"),false);
-                    Submit(app,pass,false,"Folder terbuka"); Render(app,"Active");
-                    if (File.ReadAllText(Path.Combine(explored,"uji.txt")) != "isi") throw new Exception("Folder salah.");
+                    Submit(app,pass,false,"Folder unlocked"); Render(app,"Active");
+                    if (File.ReadAllText(Path.Combine(explored,"sample.txt")) != "sample") throw new Exception("Unexpected folder.");
                     if (!Local.Paths.Equals(path, explored) || Directory.Exists(path + ".kunci") || File.Exists(path + ".lnk"))
-                        throw new Exception("Pemulihan lokasi asli gagal.");
+                        throw new Exception("Could not restore the original folder path.");
                     app.Home();
-                    if (!File.Exists(Path.Combine(path,"uji.txt"))) throw new Exception("Folder terkunci kembali.");
-                    var second = Path.Combine(temp, "Z kedua");
+                    if (!File.Exists(Path.Combine(path,"sample.txt"))) throw new Exception("Folder was locked again.");
+                    var second = Path.Combine(temp, "Z second");
                     Directory.CreateDirectory(second);
                     var secondPass = Guid.NewGuid().ToString("N");
                     app.Select(new Vault(path), true);
-                    Submit(app, pass, true, "Folder terkunci");
+                    Submit(app, pass, true, "Folder locked");
                     app.Select(new Vault(second), true);
-                    Submit(app, secondPass, true, "Folder terkunci");
+                    Submit(app, secondPass, true, "Folder locked");
                     app.BeginRemoval();
                     bool blocked = false;
                     try { registration.CheckRemoval(); } catch (IOException) { blocked = true; }
-                    if (!blocked || registration.Pending().Count != 2) throw new Exception("Uninstall tidak diblokir.");
-                    Submit(app, secondPass, false, "Buka sebelum menghapus", true);
+                    if (!blocked || registration.Pending().Count != 2) throw new Exception("Uninstall was not blocked.");
+                    Submit(app, secondPass, false, "Unlock before uninstalling", true);
                     if (registration.Pending().Count != 2 || Directory.Exists(path) || Directory.Exists(second))
-                        throw new Exception("Sandi salah mengubah status folder.");
-                    Submit(app, pass, false, "Buka sebelum menghapus");
+                        throw new Exception("An incorrect password changed the folder state.");
+                    Submit(app, pass, false, "Unlock before uninstalling");
                     if (registration.Pending().Count != 1 || !Directory.Exists(path) || Directory.Exists(second))
-                        throw new Exception("Status hapus tidak sesuai.");
-                    Submit(app, secondPass, false, "Hapus Kunci?");
+                        throw new Exception("Unexpected uninstall state.");
+                    Submit(app, secondPass, false, "Uninstall Kunci?");
                     registration.CheckRemoval();
-                    if (!Directory.Exists(second)) throw new Exception("Pemulihan kedua gagal.");
-                    Console.WriteLine("OK   UI: lokasi asli, tanpa kunci ulang, dua sandi sebelum uninstall");
+                    if (!Directory.Exists(second)) throw new Exception("Could not restore the second folder.");
+                    Console.WriteLine("OK   UI: original path, no auto-lock, two passwords before uninstall");
                 }
                 finally
                 {

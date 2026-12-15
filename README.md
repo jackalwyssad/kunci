@@ -24,7 +24,7 @@ Kunci encrypts each file in a local folder and puts a padlock shortcut in its pl
   <img src="docs/unlock.png" width="44%" alt="The password prompt for a locked folder">
 </p>
 
-**Windows 11 x64** · Local NTFS drives · .NET Framework 4.8 · Indonesian interface with English instructions below
+**Windows 11 x64** · Local NTFS drives · .NET Framework 4.8 · English interface
 
 ## Try it with a sample folder
 
@@ -32,21 +32,21 @@ Kunci encrypts each file in a local folder and puts a padlock shortcut in its pl
 > Keep a separate, protected backup. After verifying the encrypted data, Kunci removes the original plaintext files. A lost password cannot be reset.
 
 1. Save [Kunci.exe](https://github.com/jackalwyssad/kunci/releases/latest/download/Kunci.exe) somewhere permanent, outside the folder you want to lock. The shortcuts point to this executable.
-2. Create a test folder with a few copies of files. Close those files, then drag the folder into Kunci or choose **Pilih folder** (Select folder).
-3. Enter a unique password of at least 12 characters twice. Confirm that you have a backup and agree to removal of the originals. Click **Kunci folder** (Lock folder).
-4. Wait for **Folder terkunci** (Folder locked). Choose **Tampilkan pintasan** (Show shortcut) and double-click the padlock icon.
-5. Enter your password and click **Buka folder** (Open folder). Kunci verifies the files and opens the restored folder in Explorer. The shortcut and encrypted store disappear after successful cleanup.
-6. Close Kunci and reopen your folder. It behaves like any other Windows folder. To protect it again, right-click it, choose **Kunci folder ini**, and set a password.
+2. Create a test folder with a few copies of files. Close those files, then drag the folder into Kunci or choose **Select folder**.
+3. In the [**Create a password** window](docs/create.png), enter the same unique password in both fields. Use at least 12 characters. Check the box to confirm you have a backup and agree to remove the originals, then click **Lock folder**.
+4. Wait for **Folder locked**. Choose **Show shortcut** and double-click the padlock icon.
+5. Enter your password and click **Unlock folder**. Kunci verifies the files and opens the restored folder in Explorer. The shortcut and encrypted store disappear after successful cleanup.
+6. Close Kunci and reopen your folder. It behaves like any other Windows folder. To protect it again, drag it into Kunci or choose **Lock with Kunci** from the [right-click menu](#add-kunci-to-the-right-click-menu).
 
 If the original path is occupied, move or rename the conflicting item before retrying. Kunci stops to protect the existing files.
 
 ## Add Kunci to the right-click menu
 
-<img src="docs/explorer.png" width="265" align="right" alt="Kunci folder ini directly below Properties in the Windows 11 context menu">
+<img src="docs/explorer.png" width="265" align="right" alt="Lock with Kunci directly below Properties in the Windows 11 context menu">
 
-Open Kunci and check **Tampilkan Kunci di menu klik kanan folder** (Show Kunci in the folder context menu). Right-click one folder and choose **Kunci folder ini** to open the password form.
+Open Kunci and check **Show Kunci in the folder context menu**. Right-click one folder and choose **Lock with Kunci** to open the password form.
 
-The checkbox enables the command under **Show more options**. Install the optional extension once to put the command directly in the **first Windows 11 menu**, as pictured. The v0.1 extension also works with v0.2.
+The checkbox enables the command under **Show more options**. Install the optional extension once to put the command directly in the **first Windows 11 menu**, as pictured. If you installed an earlier extension, update it to v0.3.0 or later for the English menu label.
 
 1. Download [KunciMenu.msix](https://github.com/jackalwyssad/kunci/releases/latest/download/KunciMenu.msix) from the same release as the app.
 2. Verify the file against the release checksum. Open **Windows PowerShell as administrator** in the directory containing the package.
@@ -56,7 +56,7 @@ The checkbox enables the command under **Show more options**. Install the option
 Add-AppxPackage -Path .\KunciMenu.msix -AllowUnsigned
 ```
 
-The local build is unsigned. Windows requires administrator approval for this extension. The standalone app and classic menu run with regular user permissions.
+The app and extension are unsigned. Windows requires administrator approval for this extension. The standalone app and classic menu run with regular user permissions.
 
 Clear the checkbox to hide both commands. The optional extension is a separate Windows package. To remove only that package, run the following in Windows PowerShell.
 
@@ -77,19 +77,19 @@ If you lock a folder named `Photos`, Kunci creates two items beside each other.
 
 **Back up a locked folder.** In Explorer, enable **View → Show → Hidden items**. Copy the entire `Photos.kunci` folder to a separate location while it is locked. A shortcut alone contains no data. Test a copy of the backup in a separate location. Unlocking converts that copy into a normal folder.
 
-**Open a folder with a missing shortcut.** Choose **Cari folder terkunci** (Find locked folder), select the directory containing `Photos.kunci`, and enter your password. If you moved the executable, remove only the broken `.lnk` first, then enable the menu again from the new location.
+**Open a folder with a missing shortcut.** Choose **Find locked folder**, select the directory containing `Photos.kunci`, and enter your password. If you moved the executable, remove only the broken `.lnk` first, then enable the menu again from the new location.
 
 **Resume after an interruption.** If Windows or Kunci stops during a file operation, ordinary files may remain in `Transisi` or `Sementara`. Reopen the shortcut with the same password. If Kunci reports conflicting files or incomplete cleanup, preserve the entire store and restored folder before resolving the conflict.
 
-**Upgrade from v0.1.** Save your work and close the old Kunci window to finish its session. Replace the executable at the same location. Open the shortcut with your existing password. If an interrupted v0.1 session contains edits, Kunci preserves the old encrypted snapshot when the contents differ.
+**Upgrade from v0.1 or v0.2.** Save your work and close the old Kunci windows. Replace `Kunci.exe` at the same location. Existing shortcuts and passwords still work. Launch the new app once to update the classic menu label if you had it enabled. Update the [optional extension](#add-kunci-to-the-right-click-menu) separately for the first Windows 11 menu. Kunci keeps the previous encrypted snapshot if an interrupted v0.1 session contains edits.
 
 ## Uninstall Kunci
 
-Choose **Hapus Kunci** (Uninstall Kunci) on the home screen or select **Kunci** in Windows **Settings → Apps → Installed apps** after enabling the menu or locking your first folder. Kunci asks for each recorded folder's password and restores it before offering the final removal confirmation. Each successful restore takes effect immediately, even if you cancel later.
+Choose **Uninstall Kunci** on the home screen or select **Kunci** in Windows **Settings → Apps → Installed apps** after enabling the menu or locking your first folder. Kunci asks for each recorded folder's password and restores it before offering the final removal confirmation. Each successful restore takes effect immediately, even if you cancel later.
 
 Kunci saves folder paths for the current Windows account using Windows data protection (DPAPI). Keep locked folders at their original paths and reconnect any missing drives before uninstalling. Manually open older v0.1 folders and copies that were never registered on this account. The uninstaller removes the executable and disables its folder menu. The optional Explorer package has its own removal command above.
 
-Directly deleting the portable executable bypasses this workflow. Encrypted folders still require the password. Download Kunci again and use **Cari folder terkunci** to restore them.
+Directly deleting the portable executable bypasses this workflow. Encrypted folders still require the password. Download Kunci again and use **Find locked folder** to restore them.
 
 ## Security and limits
 

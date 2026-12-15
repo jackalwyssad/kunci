@@ -45,7 +45,7 @@ namespace Kunci
 
         static void Check(int status)
         {
-            if (status != 0) throw new CryptographicException("Windows tidak dapat memproses enkripsi.");
+            if (status != 0) throw new CryptographicException("Windows could not complete the cryptographic operation.");
         }
         public static void Clear(byte[] b) { if (b != null) Array.Clear(b, 0, b.Length); }
         public static byte[] Random(int size)
@@ -86,7 +86,7 @@ namespace Kunci
             for (int pos=0; pos<n; )
             {
                 int got = stream.Read(buffer, pos, n-pos);
-                if (got == 0) throw new InvalidDataException("Sebagian data tidak ditemukan.");
+                if (got == 0) throw new InvalidDataException("Some file data is missing.");
                 pos += got;
             }
         }
@@ -97,7 +97,7 @@ namespace Kunci
             long length, bool encrypt, bool index)
         {
             if (length < 0 || length > (long)Block * uint.MaxValue)
-                throw new InvalidDataException("Ukuran berkas tidak valid.");
+                throw new InvalidDataException("Invalid file size.");
             var context = Encoding.ASCII.GetBytes((index ? "Kunci/index/" : "Kunci/file/") + id.ToString("N"));
             byte[] subkey;
             using (var hmac = new HMACSHA256(master)) subkey = hmac.ComputeHash(context);
@@ -135,13 +135,13 @@ namespace Kunci
                             ? BCryptEncrypt(key, source, n, ref info, IntPtr.Zero, 0, target, target.Length, out actual, 0)
                             : BCryptDecrypt(key, source, n, ref info, IntPtr.Zero, 0, target, target.Length, out actual, 0);
                         if (status != 0 || actual != n)
-                            throw new CryptographicException("Keaslian berkas tidak dapat diverifikasi.");
+                            throw new CryptographicException("The file failed authentication.");
                         hash.TransformBlock(encrypt ? source : target, 0, n, null, 0);
                         output.Write(target, 0, n);
                         if (encrypt) output.Write(tag, 0, tag.Length);
                         remaining -= n;
                     } while (remaining > 0);
-                    if (input.ReadByte() != -1) throw new InvalidDataException("Panjang berkas berubah.");
+                    if (input.ReadByte() != -1) throw new InvalidDataException("The file size changed.");
                     hash.TransformFinalBlock(new byte[0], 0, 0);
                     return hash.Hash;
                 }

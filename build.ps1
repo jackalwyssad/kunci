@@ -9,27 +9,27 @@ try {
       '/r:PresentationCore.dll','/r:PresentationFramework.dll','/r:WindowsBase.dll','/r:System.Xaml.dll')
     $core = @('src\Crypto.cs','src\Local.cs','src\Index.cs','src\Vault.cs')
     & $compiler @common /out:.build\Icon.exe src\Icon.cs
-    if ($LASTEXITCODE) { throw 'Kompilasi ikon gagal.' }
+    if ($LASTEXITCODE) { throw 'Icon compiler failed.' }
     & '.\.build\Icon.exe'
-    if ($LASTEXITCODE) { throw 'Pembuatan ikon gagal.' }
+    if ($LASTEXITCODE) { throw 'Could not create icon.' }
     $app = @('src\App.cs','src\Picker.cs','src\ExplorerMenu.cs','src\Installation.cs','/r:System.Security.dll',
        '/resource:src\Remove.ps1,Remove.ps1','/resource:src\App.xaml,App.xaml','/resource:src\Folder.xaml,Folder.xaml',
        '/resource:.build\Kunci.ico,Kunci.ico','/win32icon:.build\Kunci.ico','/win32manifest:src\Kunci.manifest')
     & $compiler @common /target:winexe /out:Kunci.exe @core @app
-    if ($LASTEXITCODE) { throw 'Kompilasi aplikasi gagal.' }
+    if ($LASTEXITCODE) { throw 'Could not compile the app.' }
     if ($Test) {
         & $compiler @common /debug /out:.build\Test.exe @core tests\Test.cs
-        if ($LASTEXITCODE) { throw 'Kompilasi pengujian gagal.' }
+        if ($LASTEXITCODE) { throw 'Could not compile the tests.' }
         & '.\.build\Test.exe'
-        if ($LASTEXITCODE) { throw 'Pengujian gagal.' }
+        if ($LASTEXITCODE) { throw 'Tests failed.' }
         & $compiler @common /main:Kunci.Preview /out:.build\Preview.exe @core @app tests\Preview.cs
-        if ($LASTEXITCODE) { throw 'Kompilasi pratinjau gagal.' }
+        if ($LASTEXITCODE) { throw 'Could not compile the preview.' }
         & '.\.build\Preview.exe'
-        if ($LASTEXITCODE) { throw 'Pratinjau gagal.' }
+        if ($LASTEXITCODE) { throw 'Preview failed.' }
         & $compiler @common /r:UIAutomationClient.dll /r:UIAutomationTypes.dll /out:.build\ShellTest.exe @core tests\ShellTest.cs
-        if ($LASTEXITCODE) { throw 'Kompilasi pengujian pintasan gagal.' }
+        if ($LASTEXITCODE) { throw 'Could not compile the shortcut tests.' }
         & '.\.build\ShellTest.exe'
-        if ($LASTEXITCODE) { throw 'Pengujian pintasan gagal.' }
+        if ($LASTEXITCODE) { throw 'Shortcut tests failed.' }
     }
     Get-Item -LiteralPath 'Kunci.exe' | Select-Object FullName,Length
 } finally {

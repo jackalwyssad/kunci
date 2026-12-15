@@ -49,7 +49,7 @@ namespace Kunci
                         writer.Write(e.Length);
                         writer.Write(e.Digest);
                     }
-                    if (memory.Length > Limit) throw new IOException("Daftar berkas terlalu besar.");
+                    if (memory.Length > Limit) throw new IOException("The file index is too large.");
                 }
                 writer.Flush();
                 memory.Position = 0;
@@ -79,11 +79,11 @@ namespace Kunci
                 try { Crypto.Transform(input, memory, key, id, size, false, true); }
                 catch (CryptographicException)
                 {
-                    throw new CryptographicException("Kata sandi salah atau data kunci rusak.");
+                    throw new CryptographicException("Incorrect password or damaged Kunci data.");
                 }
                 memory.Position = 0;
                 if (!Local.Paths.Equals(reader.ReadString(), name))
-                    throw new IOException("Nama penyimpanan telah berubah. Kembalikan ke nama semula.");
+                    throw new IOException("The encrypted folder was renamed. Restore its original name.");
                 int count = reader.ReadInt32();
                 if (count < 0 || count > 200000) throw Local.Invalid();
                 for (int i=0; i<count; i++)

@@ -10,7 +10,7 @@ namespace Kunci
     {
         internal const string Verb = "Kunci.Folder";
         const string Key = @"Software\Classes\Directory\shell\" + Verb;
-        const string Label = "Kunci folder ini";
+        const string Label = "Lock with Kunci";
         const string Owner = "Kunci.Desktop.1";
         static string Exe { get { return Assembly.GetEntryAssembly().Location; } }
         static string Command { get { return "\"" + Exe + "\" --folder \"%1\""; } }
@@ -18,18 +18,32 @@ namespace Kunci
         [DllImport("shell32.dll")]
         static extern void SHChangeNotify(uint eventId, uint flags, IntPtr first, IntPtr second);
 
+        static bool IsRegistered(RegistryKey entry)
+        {
+            if (entry == null || !Owner.Equals(entry.GetValue("KunciOwner"))) return false;
+            using (var command = entry.OpenSubKey("command"))
+                return command != null && String.Equals(Command, command.GetValue("") as string,
+                    StringComparison.OrdinalIgnoreCase);
+        }
+
         internal static bool Enabled
         {
             get
             {
                 using (var entry = Registry.CurrentUser.OpenSubKey(Key))
-                {
-                    if (entry == null || !Owner.Equals(entry.GetValue("KunciOwner"))) return false;
-                    using (var command = entry.OpenSubKey("command"))
-                        return command != null && String.Equals(Command, command.GetValue("") as string,
-                            StringComparison.OrdinalIgnoreCase);
-                }
+                    return IsRegistered(entry);
             }
+        }
+
+        // Upgrade the old classic menu caption only for this registered copy.
+        internal static void RefreshLegacyLabel()
+        {
+            using (var entry = Registry.CurrentUser.OpenSubKey(Key, true))
+            {
+                if (!IsRegistered(entry) || !Equals(entry.GetValue(""), "Kunci folder ini")) return;
+                entry.SetValue("", Label);
+            }
+            SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
         }
 
         internal static void SetEnabled(bool enable)
@@ -37,7 +51,7 @@ namespace Kunci
             using (var current = Registry.CurrentUser.OpenSubKey(Key))
             {
                 if (current != null && !Owner.Equals(current.GetValue("KunciOwner")))
-                    throw new IOException("Nama menu ini sudah digunakan aplikasi lain.");
+                    throw new IOException("Another application already uses this menu command.");
                 if (!enable && current == null) return;
             }
             if (enable)
@@ -55,7 +69,7 @@ namespace Kunci
             }
             else
             {
-                if (!Enabled) throw new IOException("Menu ini terhubung ke salinan Kunci yang berbeda.");
+                if (!Enabled) throw new IOException("This menu command points to a different copy of Kunci.");
                 Registry.CurrentUser.DeleteSubKey(Key + @"\command", false);
                 Registry.CurrentUser.DeleteSubKey(Key, false);
             }

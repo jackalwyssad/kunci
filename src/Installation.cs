@@ -33,10 +33,10 @@ namespace Kunci
             using (var key = Registry.CurrentUser.CreateSubKey(uninstall))
             {
                 if (key.GetValue("UninstallString") != null && !Product.Equals(key.GetValue("Owner")))
-                    throw new IOException("Nama aplikasi sudah digunakan.");
+                    throw new IOException("Another application is registered under this name.");
                 key.SetValue("Owner", Product);
                 key.SetValue("DisplayName", "Kunci");
-                key.SetValue("DisplayVersion", "0.2.0");
+                key.SetValue("DisplayVersion", "0.3.0");
                 key.SetValue("DisplayIcon", "\"" + exe + "\",0");
                 key.SetValue("UninstallString", Command);
                 key.SetValue("NoModify", 1);
@@ -84,12 +84,12 @@ namespace Kunci
         public void CheckRemoval()
         {
             if (Pending().Count != 0)
-                throw new IOException("Buka semua folder terkunci sebelum menghapus Kunci.");
+                throw new IOException("Unlock all folders before uninstalling Kunci.");
             using (var key = Registry.CurrentUser.OpenSubKey(uninstall))
             {
                 if (key != null && (!Product.Equals(key.GetValue("Owner")) ||
                     !Local.Paths.Equals(Command, key.GetValue("UninstallString") as string)))
-                    throw new IOException("Gunakan salinan Kunci yang terdaftar di Pengaturan Windows.");
+                    throw new IOException("Use the copy of Kunci registered in Windows Settings.");
             }
         }
 
@@ -101,7 +101,7 @@ namespace Kunci
             using (p)
             {
                 if (p.Id != Process.GetCurrentProcess().Id && !p.HasExited && Local.Paths.Equals(p.MainModule.FileName, exe))
-                    throw new IOException("Tutup jendela Kunci lainnya dahulu.");
+                    throw new IOException("Close all other Kunci windows first.");
             }
             // Wait for this process to exit before removing only this executable.
             // Paths are passed as data and never interpreted as PowerShell source.

@@ -35,8 +35,8 @@ namespace Kunci
                 uint options;
                 dialog.GetOptions(out options);
                 dialog.SetOptions(options | 0x20 | 0x40 | 0x800 | 0x02000000 | 0x10000000);
-                dialog.SetTitle(search ? "Pilih lokasi tempat pintasan Kunci disimpan" : "Pilih folder pribadi atau buat folder baru");
-                dialog.SetOkButtonLabel(search ? "Cari di sini" : "Pilih folder");
+                dialog.SetTitle(search ? "Select the folder that contained the Kunci shortcut" : "Choose a folder to lock");
+                dialog.SetOkButtonLabel(search ? "Search here" : "Select folder");
                 int result = dialog.Show(new WindowInteropHelper(window).Handle);
                 if (result == unchecked((int)0x800704C7)) return null;
                 Marshal.ThrowExceptionForHR(result);

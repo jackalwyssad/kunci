@@ -46,32 +46,32 @@ namespace Kunci
         public static void NewDirectory(string path)
         {
             if (!CreateDirectoryW(path, IntPtr.Zero))
-                throw new IOException("Tidak dapat membuat folder baru. Periksa nama dan izin tulis.");
+                throw new IOException("Could not create the folder. Check the name and write permissions.");
         }
         public static void Plain(string path)
         {
             if ((File.GetAttributes(path) & Unsupported) != 0)
-                throw new IOException("Tautan, berkas sistem, dan penyimpanan virtual tidak didukung. Periksa " + Path.GetFileName(path));
+                throw new IOException("Links, system files and virtual storage are unsupported. Check " + Path.GetFileName(path));
         }
         public static void Parents(string path)
         {
             for (var d = new DirectoryInfo(path); d != null; d = d.Parent)
             {
                 if (d.Parent != null && (d.Attributes & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("Folder berada di jalur tautan atau sinkronisasi.");
+                    throw new IOException("The folder path contains a link or a sync location.");
             }
         }
         public static string PathOf(string input, int limit = 195)
         {
             if (String.IsNullOrWhiteSpace(input) || input.Length < 4 || !Char.IsLetter(input[0]) ||
                 input.Substring(1,2) != @":\" || input.IndexOf(':', 2) >= 0)
-                throw new IOException("Pilih subfolder di drive lokal.");
+                throw new IOException("Choose a subfolder on a local drive.");
             string p = Path.GetFullPath(input).TrimEnd('\\');
             var drive = new DriveInfo(p.Substring(0,3));
             if (drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS")
-                throw new IOException("Pilih folder pada drive NTFS lokal.");
+                throw new IOException("Choose a folder on a local NTFS drive.");
             if (p.Length > limit || p.Length < 4)
-                throw new IOException("Jalur terlalu panjang atau menunjuk ke akar drive.");
+                throw new IOException("The path is too long or points to the root of a drive.");
             return p;
         }
         public static bool Within(string child, string path)
@@ -86,21 +86,21 @@ namespace Kunci
             Plain(path);
             if (!Directory.Exists(path) || path.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase) ||
                 Within(AppDomain.CurrentDomain.BaseDirectory, path))
-                throw new IOException("Pilih folder pribadi yang terpisah dari aplikasi.");
+                throw new IOException("Choose a personal folder that does not contain Kunci.");
             var blocked = new [] { "WINDIR","ProgramFiles","ProgramFiles(x86)","ProgramData","LOCALAPPDATA","APPDATA",
                 "OneDrive","OneDriveCommercial","OneDriveConsumer", "PUBLIC" };
             foreach (var name in blocked)
                 if (Within(path, Environment.GetEnvironmentVariable(name)))
-                    throw new IOException("Pilih folder pribadi di luar area sistem, aplikasi, atau OneDrive.");
+                    throw new IOException("Choose a personal folder outside system, application and OneDrive folders.");
             foreach (Environment.SpecialFolder f in Enum.GetValues(typeof(Environment.SpecialFolder)))
             {
                 string special = Environment.GetFolderPath(f);
                 if (special.Length > 0 && Within(special, path))
-                    throw new IOException("Pilih subfolder, bukan folder utama Windows.");
+                    throw new IOException("Choose a subfolder inside this Windows folder.");
             }
             for (var dir = new DirectoryInfo(path); dir != null; dir = dir.Parent)
                 if (dir.Name.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("Folder sudah berada di dalam penyimpanan Kunci.");
+                    throw new IOException("This folder is already inside an encrypted Kunci folder.");
         }
 
         public static string Child(string root, string relative)
@@ -113,13 +113,13 @@ namespace Kunci
                     throw Invalid();
             }
             string p = Path.Combine(root, relative);
-            if (p.Length > 243) throw new IOException("Jalur terlalu panjang. Pendekkan nama folder atau subfolder.");
+            if (p.Length > 243) throw new IOException("The path is too long. Shorten the folder or subfolder name.");
             if (!Paths.Equals(p, Path.GetFullPath(p)) || !Within(p, root)) throw Invalid();
             return p;
         }
         public static InvalidDataException Invalid()
         {
-            return new InvalidDataException("Data Kunci rusak atau formatnya tidak dikenal.");
+            return new InvalidDataException("The Kunci data is damaged or in an unknown format.");
         }
 
         // Additional NTFS streams can contain security metadata. Never drop them silently.
@@ -130,17 +130,17 @@ namespace Kunci
             if (handle == new IntPtr(-1))
             {
                 if (Marshal.GetLastWin32Error() == 38) return; // directory with no streams
-                throw new IOException("Tidak dapat memeriksa data NTFS " + Path.GetFileName(path));
+                throw new IOException("Could not inspect the NTFS data for " + Path.GetFileName(path));
             }
             try
             {
                 do
                 {
                     if (info.Name != "::$DATA")
-                        throw new IOException("Ada aliran data NTFS tambahan pada " + Path.GetFileName(path) +
-                            ". Pindahkan berkas ini keluar dulu agar metadatanya tetap utuh.");
+                        throw new IOException("Extra NTFS data streams found in " + Path.GetFileName(path) +
+                            ". Move this file out of the folder first to preserve its metadata.");
                 } while (FindNextStreamW(handle, out info));
-                if (Marshal.GetLastWin32Error() != 38) throw new IOException("Pemeriksaan NTFS gagal.");
+                if (Marshal.GetLastWin32Error() != 38) throw new IOException("The NTFS check failed.");
             }
             finally { FindClose(handle); }
         }
@@ -148,7 +148,7 @@ namespace Kunci
         {
             Plain(path);
             if (!folder && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0)
-                throw new IOException("Berkas hanya-baca tidak dapat dikunci. Periksa " + Path.GetFileName(path));
+                throw new IOException("Kunci cannot lock read-only files. Check " + Path.GetFileName(path));
             CheckStreams(path);
         }
         // No path-based file deletion in the working tree. Re-read through the same
@@ -162,7 +162,7 @@ namespace Kunci
                 ((FileAttributes)info.Attributes & (Unsupported | FileAttributes.Directory)) != 0)
             {
                 h.Dispose();
-                throw new IOException("Tutup aplikasi yang memakai berkas ini dan periksa izinnya. Tautan keras tidak didukung.\n" +
+                throw new IOException("Close any apps using this file and check its permissions. Hard links are unsupported.\n" +
                     Path.GetFileName(path));
             }
             return new FileStream(h, FileAccess.Read, 65536, false);
@@ -175,12 +175,12 @@ namespace Kunci
         public static FileStream BeginRestore(string path)
         {
             var h = CreateFileW(path, 0x40010000, 0, IntPtr.Zero, 1, 0x00200000, IntPtr.Zero);
-            if (h.IsInvalid) { h.Dispose(); throw new IOException("Gagal membuat berkas sementara."); }
+            if (h.IsInvalid) { h.Dispose(); throw new IOException("Could not create a temporary file."); }
             byte remove = 1;
             if (!SetFileInformationByHandle(h, 4, ref remove, 1))
             {
                 h.Dispose();
-                throw new IOException("Windows tidak dapat melindungi salinan sementara.");
+                throw new IOException("Windows could not protect the temporary copy.");
             }
             return new FileStream(h, FileAccess.Write, 65536, false);
         }
@@ -189,7 +189,7 @@ namespace Kunci
             file.Flush(true);
             byte keep = 0;
             if (!SetFileInformationByHandle(file.SafeFileHandle, 4, ref keep, 1))
-                throw new IOException("Windows tidak dapat menyimpan berkas yang dibuka.");
+                throw new IOException("Windows could not save the unlocked file.");
         }
         public static void RemoveVerified(string path, byte[] digest)
         {
@@ -197,10 +197,10 @@ namespace Kunci
             using (var file = Exclusive(path))
             {
                 if (!Crypto.Same(Hash(file), digest))
-                    throw new IOException("Berkas berubah saat dikunci. Salinan baru tetap tersedia.");
+                    throw new IOException("The file changed while being locked. The newer copy is still available.");
                 byte remove = 1;
                 if (!SetFileInformationByHandle(file.SafeFileHandle, 4, ref remove, 1))
-                    throw new IOException("Windows tidak mengizinkan pembersihan salinan terbuka.");
+                    throw new IOException("Windows prevented Kunci from removing the unencrypted copy.");
             }
         }
     }
