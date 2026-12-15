@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Kunci Setup")]
 [assembly: AssemblyProduct("Kunci")]
-[assembly: AssemblyVersion("0.6.0.0")]
+[assembly: AssemblyVersion("0.7.0.0")]
 
 namespace Kunci.Setup
 {

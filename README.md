@@ -18,12 +18,12 @@
   <a href="https://github.com/jackalwyssad/kunci/releases/latest">Release notes and checksums</a>
 </p>
 
-Kunci encrypts each file in a folder. Choose **Portable lock** to keep everything in one encrypted `.kunci` file on the selected drive. For a local lock, the encrypted data stays in your Windows profile and a padlock shortcut opens the password prompt. **An unlocked folder stays unlocked until you lock it again.**
+Kunci encrypts each file in a folder. Choose **Portable lock** to keep everything in one encrypted `.kunci` file on the selected drive. Turn on [**Hide locked files**](#hide-a-portable-lock) to keep the folder name out of the file listing. For a local lock, the encrypted data stays in your Windows profile and a padlock shortcut opens the password prompt. **An unlocked folder stays unlocked until you lock it again.**
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.6.0/docs/home.png" width="44%" alt="Lock a folder in Kunci using Select folder or drag and drop">
+  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.7.0/docs/home.png" width="44%" alt="Lock a folder in Kunci using Select folder or drag and drop">
   &nbsp;
-  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.6.0/docs/unlock.png" width="44%" alt="Unlock folder prompt for Travel photos with a password field">
+  <img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.7.0/docs/unlock.png" width="44%" alt="Unlock folder prompt for Travel photos with a password field">
 </p>
 
 **Windows 11 x64** · NTFS and exFAT drives · .NET Framework 4.8 · English interface
@@ -43,7 +43,9 @@ Setup installs the app for your Windows account in `%LOCALAPPDATA%\Programs\Kunc
 
 ## Use a folder on another PC
 
-<img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.6.0/docs/portable.png" width="310" align="right" alt="Create a password with Portable lock selected">
+<img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.7.0/docs/portable.png" width="310" align="right" alt="Create a password with Portable lock selected">
+
+For a visible file you can double-click, leave **Hide locked files** unchecked.
 
 1. **On the first PC**, right-click a folder on the external drive and choose **Lock with Kunci**. Confirm that **Portable lock** is checked before you enter a password. Kunci selects it for removable drives, detected USB disks and exFAT volumes. If the drive appears internal, check the box yourself.
 2. Keep a separate backup. Enter a password of at least 12 characters, confirm it, check the backup box and select **Lock folder**. Leave the drive connected until you see **Folder locked**.
@@ -52,6 +54,23 @@ Setup installs the app for your Windows account in `%LOCALAPPDATA%\Programs\Kunc
 5. Enter the same password and choose **Unlock folder**. Kunci restores `Photos` beside the file and removes that encrypted copy after verification. Lock the folder again before sharing the drive.
 
 **Test with sample files first.** The portable workflow was tested across local NTFS volumes. Physical USB and exFAT hardware still need testing. Keep the drive connected during locking and unlocking. Use a writable location with free space for both copies.
+
+<br clear="right">
+
+## Hide a portable lock
+
+<img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.7.0/docs/hidden.png" width="310" align="right" alt="Create a password with Portable lock and Hide locked files selected">
+
+1. Back up your folder. Right-click it and choose **Lock with Kunci**. Select **Portable lock**, then **Hide locked files**. Hiding is optional.
+2. Set your password and wait for **Folder locked** before disconnecting the drive. Save the short ID shown on screen. It helps you tell locks apart.
+3. On any PC running Kunci **v0.7 or later**, choose **Find locked folder**. Select the ID if listed. Otherwise choose **Browse another location** if shown, then select the folder or drive that originally contained your folder and click **Search here**. For example, if you locked `E:\Trips\Photos`, select `E:\Trips` or its new drive letter.
+4. Select the matching ID if there are several locks. Enter the password and choose **Unlock folder**. Kunci restores the original name and opens your folder. It stays unlocked.
+
+The hidden directory `.Kunci-Locks` sits in the original parent folder. Each lock has its own random filename. The original folder name is inside the encrypted index. Keep the whole directory when transferring the drive. For a backup, copy the individual `.kunci` file and open the copy in an empty folder with Kunci v0.7 or later.
+
+**Visibility depends on the file manager.** Windows marks the directory as hidden. Its name starts with a dot for Android file managers that respect this convention. Anyone with access may still see, copy or delete the encrypted files. Keep a separate backup. Kunci runs on Windows and does not display a password prompt on Android.
+
+To change an existing portable lock, unlock it first and lock it again with your preferred settings. Older files stay where they are until you do this.
 
 <br clear="right">
 
@@ -70,7 +89,7 @@ If the original path is occupied, move or rename the conflicting item before ret
 
 ## Add Kunci to the right-click menu
 
-<img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.6.0/docs/explorer.png" width="265" align="right" alt="Lock with Kunci directly below Properties in the Windows 11 context menu">
+<img src="https://raw.githubusercontent.com/jackalwyssad/kunci/v0.7.0/docs/explorer.png" width="265" align="right" alt="Lock with Kunci directly below Properties in the Windows 11 context menu">
 
 Right-click a folder on your PC or external drive and choose **Lock with Kunci**. Kunci opens the password form for that folder. The app can be closed when you do this.
 
@@ -84,7 +103,7 @@ Right-click a folder on your PC or external drive and choose **Lock with Kunci**
 
 ## Where your files live
 
-**Portable locks.** The `.kunci` file contains everything needed to restore the folder with the password. Its filename remains visible. Back up the entire file and test a separate copy in an empty directory. A `.kunci` file differs from the older `.kunci` directory format.
+**Portable locks.** The `.kunci` file contains everything needed to restore the folder with the password. A standard lock shows the original folder name in the filename. Hidden locks use a random ID. Back up the entire file and test a separate copy in an empty directory. A `.kunci` file differs from the older `.kunci` directory format.
 
 **Local locks.** For folders locked in local mode with v0.5 or later, the original location contains only the padlock shortcut after a successful lock. For example, locking `D:\Personal\Photos` leaves `Photos.lnk` in `D:\Personal`. Double-clicking it prompts for the password. Unlocking restores `D:\Personal\Photos` and removes the shortcut and encrypted data after verification.
 
@@ -114,13 +133,13 @@ Setup leaves older portable executables in place. Keep an old copy until you unl
 
 Choose **Uninstall Kunci** on the home screen or select **Kunci** in Windows **Settings → Apps → Installed apps** after installation. Kunci asks for each recorded folder's password and restores it before offering the final removal confirmation. Each successful restore takes effect immediately, even if you cancel later.
 
-Kunci saves lock locations for the current Windows account using Windows data protection (DPAPI). The portable file itself uses the folder password independently of the Windows account. Reconnect portable drives before uninstalling on the PC that locked them. If another PC has already unlocked a file, leave the restored folder in place so the first PC can recognize the change. Keep the original parent directories in place and reconnect any missing drives before uninstalling. Manually open older v0.1 folders and copies that were never registered on this account. For an installation made with Kunci Setup, the uninstaller removes the installed app, its Start menu shortcut and the extension it installed. It disables the folder menu. A portable copy or a separately installed extension can remain on the PC.
+Kunci saves lock locations and the original names of hidden locks for the current Windows account using Windows data protection (DPAPI). The portable file itself uses the folder password independently of the Windows account. Reconnect portable drives before uninstalling on the PC that locked them. If another PC has already unlocked a file, leave the restored folder in place so the first PC can recognize the change. Keep the original parent directories in place and reconnect any missing drives before uninstalling. Manually open older v0.1 folders and copies that were never registered on this account. For an installation made with Kunci Setup, the uninstaller removes the installed app, its Start menu shortcut and the extension it installed. It disables the folder menu. A portable copy or a separately installed extension can remain on the PC.
 
 Deleting the executable manually bypasses this workflow. Encrypted folders still require the password. Download Kunci again and use **Find locked folder** to restore them.
 
 ## Security and limits
 
-- **While locked**, AES-256-GCM protects file contents and the index containing filenames and folder structure. The top-level name and path, approximate sizes and object count remain visible. Anyone with delete permission can still destroy the encrypted files.
+- **While locked**, AES-256-GCM protects file contents and the index containing filenames and folder structure. The storage location and approximate size remain visible. Standard locks also reveal the top-level name. Anyone with delete permission can still destroy the encrypted files.
 - **After unlocking**, anyone with Windows access to the restored folder can read the files. Closing Kunci or locking your Windows session leaves the folder unlocked. Other apps may retain temporary copies. Normal deletion does not securely erase old disk contents.
 - **File encryption** uses Windows CNG, PBKDF2-HMAC-SHA256 with 600,000 iterations and a random 32-byte salt, per-object keys derived with HMAC-SHA256, and authenticated blocks up to 1 MiB. This early release has not had an independent security audit.
 - **Storage** supports local and removable NTFS drives and portable locks on exFAT. FAT32 and network paths are unsupported. Portable locks need space on the selected drive. A local lock requires space for the encrypted files and metadata on the local app data drive. Unlocking requires space for the restored files on the original drive. Use a private folder outside cloud sync. Unlocking reads the whole folder.

@@ -74,6 +74,11 @@ namespace Kunci
                 if (!((TextBlock)app.Window.FindName("Footnote")).Text.Contains("this drive"))
                     throw new Exception("Storage choice did not switch to portable.");
                 Render(app,"Portable");
+                var hide = (CheckBox)app.Window.FindName("HideLockedFiles");
+                if (!hide.IsVisible || hide.IsChecked == true) throw new Exception("Hiding must be optional.");
+                hide.IsChecked = true;
+                hide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Render(app,"Hidden");
                 var temp = Path.GetFullPath(@".build\ui-" + Guid.NewGuid().ToString("N"));
                 Vault.StorageRoot = Path.Combine(temp, "Kunci", "Vaults");
                 var path = Path.Combine(temp,"Personal files");
@@ -126,6 +131,32 @@ namespace Kunci
                     Submit(app, secondPass, true, "Folder locked");
                     using (var other = Vault.FromReference(second + ".kunci")) other.Unlock(secondPass);
                     if (registration.Pending(true).Count != 0) throw new Exception("Stale lock after remote unlock.");
+                    app.Home();
+                    app.Select(Vault.ForLock(second, true), true);
+                    hide.IsChecked = true;
+                    hide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Submit(app, secondPass, true, "Folder locked");
+                    var hidden = registration.Pending();
+                    if (hidden.Count != 1 || !Vault.InHiddenDirectory(hidden[0])) throw new Exception("Missing hidden registration.");
+                    app.Home();
+                    app.BrowseAt(temp);
+                    if (!((TextBlock)app.Window.FindName("FolderName")).Text.StartsWith("Hidden lock "))
+                        throw new Exception("Hidden browse did not find the lock.");
+                    Submit(app, secondPass, false, "Folder unlocked");
+                    if (registration.Pending().Count != 0 || !Local.Paths.Equals(explored, second))
+                        throw new Exception("Hidden recovery failed.");
+                    app.Home();
+                    app.Select(Vault.ForLock(second, true, true), true);
+                    Submit(app, secondPass, true, "Folder locked");
+                    app.BeginRemoval();
+                    Submit(app, "incorrect", false, "Unlock before uninstalling", true);
+                    Submit(app, secondPass, false, "Uninstall Kunci?");
+                    app.Home();
+                    app.Select(Vault.ForLock(second, true, true), true);
+                    Submit(app, secondPass, true, "Folder locked");
+                    using (var remote = Vault.FromReference(registration.Pending()[0])) remote.Unlock(secondPass);
+                    registration.CheckRemoval();
+                    Console.WriteLine("OK   UI: hidden selection, discovery, uninstall authentication and remote restore");
                     Console.WriteLine("OK   UI: local and portable lock, two passwords before uninstall, remote unlock");
                 }
                 finally

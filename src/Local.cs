@@ -140,7 +140,7 @@ namespace Kunci
                     throw new IOException("Choose a subfolder inside this Windows folder.");
             }
             for (var dir = new DirectoryInfo(path); dir != null; dir = dir.Parent)
-                if (dir.Name.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase))
+                if (dir.Name.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase) || Paths.Equals(dir.Name, Vault.HiddenDirectory))
                     throw new IOException("This folder is already inside an encrypted Kunci folder.");
         }
 

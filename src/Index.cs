@@ -69,7 +69,7 @@ namespace Kunci
                 Crypto.Clear(memory.GetBuffer());
             }
         }
-        public static List<Entry> Read(Stream input, string name, string target, byte[] key)
+        public static List<Entry> Read(Stream input, string name, string target, byte[] key, Action<string> restoreName = null)
         {
             var id = new Guid(Crypto.Read(input, 16));
             int size = BitConverter.ToInt32(Crypto.Read(input, 4), 0);
@@ -85,7 +85,9 @@ namespace Kunci
                     throw new CryptographicException("Incorrect password or damaged Kunci data.");
                 }
                 memory.Position = 0;
-                if (!Local.Paths.Equals(reader.ReadString(), name))
+                string original = reader.ReadString();
+                if (restoreName != null) restoreName(original);
+                else if (!Local.Paths.Equals(original, name))
                     throw new IOException("The encrypted folder was renamed. Restore its original name.");
                 int count = reader.ReadInt32();
                 if (count < 0 || count > 200000) throw Local.Invalid();

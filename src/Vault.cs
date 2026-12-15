@@ -17,8 +17,10 @@ namespace Kunci
         internal static string StorageRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Kunci\Vaults");
         readonly bool legacy;
-        public readonly bool Portable;
-        public readonly string Source, Store, Link, Name, Data, Working, Holding, Stage, IndexPath;
+        public readonly bool Portable, Hidden;
+        public string Source { get; private set; }
+        public string Name { get { return Path.GetFileName(Source); } }
+        public readonly string Store, Link, Data, Working, Holding, Stage, IndexPath;
         // New shortcuts and protected catalog entries carry the original path.
         // The old adjacent layout always used the full *.kunci directory path.
         public string Reference { get { return legacy || Portable ? Store : Source; } }
@@ -45,18 +47,20 @@ namespace Kunci
         }
 
         public Vault(string source) : this(source, false, false) {}
-        public static Vault ForLock(string source, bool portable)
+        public static Vault ForLock(string source, bool portable, bool hide = false)
         {
-            return new Vault(source, false, portable);
+            if (hide && !portable) throw Local.Invalid();
+            return new Vault(source, false, portable, hide ? HiddenPath(source) : null);
         }
-        Vault(string source, bool adjacent, bool portable)
+        Vault(string source, bool adjacent, bool portable, string hiddenPath = null, bool resolveName = false)
         {
             legacy = adjacent;
             Portable = portable;
             Source = Local.PathOf(source);
-            Name = Path.GetFileName(Source);
-            string id = StorageId(Portable ? Source.Substring(3) : Source);
-            Store = legacy || Portable ? Source + ".kunci" : Local.PathOf(Path.Combine(StorageRoot, id), 201);
+            Hidden = hiddenPath != null;
+            needsName = resolveName;
+            string id = StorageId(Hidden ? Path.GetFileName(hiddenPath) : Portable ? Source.Substring(3) : Source);
+            Store = hiddenPath ?? (legacy || Portable ? Source + ".kunci" : Local.PathOf(Path.Combine(StorageRoot, id), 201));
             Link = Portable ? Store : Source + ".lnk";
             IndexPath = Portable ? Store : Path.Combine(Store, Header);
             Data = Path.Combine(Store, "Data");
@@ -77,15 +81,22 @@ namespace Kunci
         }
         public static Vault FromStore(string folder)
         {
-            folder = Local.PathOf(folder, 201);
+            folder = Local.PathOf(folder, 243);
             if (!folder.EndsWith(".kunci", StringComparison.OrdinalIgnoreCase)) throw Local.Invalid();
             var source = folder.Substring(0, folder.Length-6);
             if (File.Exists(folder))
             {
                 Local.Parents(folder);
                 Local.Plain(folder);
+                bool hidden;
+                using (var file = Index.Open(folder)) SeekPortableIndex(file, out hidden);
+                if (hidden)
+                {
+                    var placeholder = Local.Child(RestoreParent(folder), "_");
+                    Local.AllowLocation(placeholder);
+                    return new Vault(placeholder, false, true, folder, true);
+                }
                 Local.AllowLocation(source);
-                using (var file = Index.Open(folder)) SeekPortableIndex(file);
                 return ForLock(source, true);
             }
             return CheckSaved(new Vault(source, true, false));
@@ -236,10 +247,12 @@ namespace Kunci
         {
             if (Portable)
             {
-                long offset = SeekPortableIndex(guard);
+                bool hidden;
+                long offset = SeekPortableIndex(guard, out hidden);
+                if (hidden != Hidden) throw Local.Invalid();
                 salt = Index.Salt(guard);
                 key = Crypto.Derive(password, salt);
-                entries = Index.Read(guard, Name, PendingFolder, key);
+                entries = Index.Read(guard, Name, PendingFolder, key, needsName ? (Action<string>)ResolveName : null);
                 SetOffsets(entries, offset);
                 return;
             }
@@ -386,6 +399,7 @@ namespace Kunci
                     Local.RemoveOnClose(guard);
                     guard.Dispose();
                     guard = null;
+                    if (Hidden) RemoveEmptyHiddenDirectory();
                     return;
                 }
                 if (OwnLink()) File.Delete(Link);
@@ -448,6 +462,8 @@ namespace Kunci
                     Local.Child(Source, relative);
                     Local.Plain(p);
                     bool dir = Directory.Exists(p);
+                    if (dir && Local.Paths.Equals(Path.GetFileName(p), HiddenDirectory))
+                        throw new IOException("Unlock hidden files inside this folder before locking it.");
                     if (dir) todo.Push(p);
                     long size = 0;
                     if (!dir) using (var input = Local.Exclusive(p)) size = input.Length;

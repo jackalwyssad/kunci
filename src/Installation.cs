@@ -36,7 +36,7 @@ namespace Kunci
                     throw new IOException("Another application is registered under this name.");
                 key.SetValue("Owner", Product);
                 key.SetValue("DisplayName", "Kunci");
-                key.SetValue("DisplayVersion", "0.6.0");
+                key.SetValue("DisplayVersion", "0.7.0");
                 key.SetValue("DisplayIcon", "\"" + exe + "\",0");
                 key.SetValue("UninstallString", Command);
                 key.SetValue("NoModify", 1);
@@ -55,13 +55,19 @@ namespace Kunci
         }
         // A local reminder for uninstall, never a key needed to open the file.
         // A volume serial and relative path survive a drive-letter change.
-        static string PortableRecord(string path)
+        static string PortableRecord(string path, string hiddenName = null)
         {
-            return "portable|" + Local.VolumeId(path) + "|" + path.Substring(3);
+            return "portable|" + Local.VolumeId(path) + "|" + path.Substring(3) +
+                (hiddenName == null ? "" : "|" + hiddenName);
         }
         public void TrackPortable(string path)
         {
             string record = PortableRecord(path);
+            SaveRecord(record, Id(record));
+        }
+        public void TrackHidden(string path, string name)
+        {
+            string record = PortableRecord(path, name);
             SaveRecord(record, Id(record));
         }
         void SaveRecord(string path, string id)
@@ -76,14 +82,14 @@ namespace Kunci
             using (var key = Registry.CurrentUser.OpenSubKey(catalog, true))
                 if (key != null) key.DeleteValue(Id(path), false);
         }
-        public void ForgetPortable(string path)
+        public void ForgetPortable(string path, string hiddenName = null)
         {
-            Forget(PortableRecord(path));
+            Forget(PortableRecord(path, hiddenName));
         }
         static string ResolvePortable(string record)
         {
             var parts = record.Split('|');
-            if (parts.Length != 3 || parts[1].Length != 8 ||
+            if ((parts.Length != 3 && parts.Length != 4) || parts[1].Length != 8 ||
                 !parts[2].EndsWith(".kunci", StringComparison.OrdinalIgnoreCase)) throw Local.Invalid();
             string result = null;
             foreach (var drive in DriveInfo.GetDrives())
@@ -117,8 +123,11 @@ namespace Kunci
                             continue;
                         }
                         // Another PC can have already restored the original folder.
-                        if (!File.Exists(portable) && !Directory.Exists(portable) &&
-                            Directory.Exists(portable.Substring(0, portable.Length - 6)))
+                        var fields = path.Split('|');
+                        string restored = fields.Length == 4
+                            ? Local.Child(Vault.RestoreParent(portable), fields[3])
+                            : portable.Substring(0, portable.Length - 6);
+                        if (!File.Exists(portable) && !Directory.Exists(portable) && Directory.Exists(restored))
                         {
                             if (removing) key.DeleteValue(name, false);
                             continue;

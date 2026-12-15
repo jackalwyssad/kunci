@@ -90,6 +90,64 @@ namespace Kunci
                 Check(Directory.Exists(empty) && !File.Exists(v.Store), "portable empty folder");
             }
         }
+        static void HiddenRoundTrip(string home, string secret)
+        {
+            var parent = Directory.CreateDirectory(Path.Combine(home, "Hidden test")).FullName;
+            var original = Directory.CreateDirectory(Path.Combine(parent, "Album 47 雨")).FullName;
+            var second = Directory.CreateDirectory(Path.Combine(parent, "Other")).FullName;
+            var dir = Path.Combine(parent, Vault.HiddenDirectory);
+            File.WriteAllText(Path.Combine(original, "image.txt"), "hidden contents");
+            Directory.CreateDirectory(dir);
+            using (var v = Vault.ForLock(original, true, true))
+                Check(Fails<IOException>(() => v.Create(secret)) && Directory.Exists(original) &&
+                    (File.GetAttributes(dir) & FileAttributes.Hidden) == 0, "existing visible folder remains untouched");
+            Directory.Delete(dir);
+            string a, b;
+            using (var v = Vault.ForLock(original, true, true)) { a = v.Store; v.Create(secret); }
+            using (var v = Vault.ForLock(second, true, true)) { b = v.Store; v.Create(secret); }
+            Guid token;
+            Check(a != b && Guid.TryParseExact(Path.GetFileNameWithoutExtension(a), "N", out token) &&
+                (File.GetAttributes(dir) & FileAttributes.Hidden) != 0 && Directory.GetFileSystemEntries(parent).Length == 1 &&
+                Vault.FindAt(parent).Count() == 2, "two randomized locks in one hidden directory, no shortcuts");
+            string bytes = System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(a));
+            Check(!bytes.Contains("Album 47") && !bytes.Contains("image.txt") && !bytes.Contains("hidden contents"),
+                "hidden file does not expose folder or file names");
+            using (var v = Vault.FromReference(a))
+                Check(v.Hidden && v.Name != Path.GetFileName(original) &&
+                    Fails<CryptographicException>(() => v.Unlock("wrong")) && !Directory.Exists(original) && !v.Incomplete,
+                    "hidden name unavailable before authentication");
+            using (var v = Vault.ForLock(parent, true))
+                Check(Fails<IOException>(() => v.Create(secret)) && File.Exists(a), "refuse to nest hidden locks");
+            var other = Directory.CreateDirectory(Path.Combine(home, "New PC")).FullName;
+            string copyDir = Directory.CreateDirectory(Path.Combine(other, Vault.HiddenDirectory)).FullName;
+            File.Copy(a, Path.Combine(copyDir, Path.GetFileName(a)));
+            using (var v = Vault.FromStore(Vault.FindAt(other).Single()))
+            {
+                v.Unlock(secret);
+                Check(v.Restored && File.ReadAllText(Path.Combine(other, "Album 47 雨", "image.txt")) == "hidden contents" &&
+                    File.Exists(a), "different parent and lost hidden attribute still restore the original name");
+            }
+            string backup = Path.Combine(other, "copy.kunci");
+            File.Copy(b, backup);
+            using (var v = Vault.FromStore(backup))
+            {
+                v.Unlock(secret);
+                Check(Directory.Exists(Path.Combine(other,"Other")), "standalone hidden backup restores beside copy");
+            }
+            Directory.CreateDirectory(original);
+            using (var v = Vault.FromStore(a))
+                Check(Fails<IOException>(() => v.Unlock(secret)) && File.Exists(a), "hidden lock preserves occupied destination");
+            Directory.Delete(original);
+            using (var v = Vault.FromStore(a))
+            {
+                Directory.CreateDirectory(v.PendingFolder);
+                v.Unlock(secret);
+                Check(v.Restored && v.Source == original && !v.Incomplete && !File.Exists(a) && File.Exists(b),
+                    "hidden resume leaves the other lock intact");
+            }
+            using (var v = Vault.FromStore(b)) v.Unlock(secret);
+            Check(Directory.Exists(second) && !Directory.Exists(dir), "remove empty hidden storage after final restore");
+        }
         [STAThread]
         public static int Main()
         {
@@ -255,6 +313,7 @@ namespace Kunci
                         v.Saved && File.Exists(Path.Combine(v.PendingFolder,"unexpected.txt")), "unexpected recovery files never merge into restored folder");
                 }
                 PortableRoundTrip(home, secret, large);
+                HiddenRoundTrip(home, secret);
                 Console.WriteLine(checks + " checks passed");
                 return 0;
             }
