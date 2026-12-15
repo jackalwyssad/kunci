@@ -1,0 +1,28 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Stretch="Uniform">
+  <Canvas Width="144" Height="128">
+    <Path Fill="#30174A93" Data="M9,107 C4,97 39,95 70,96 C132,94 146,104 130,111 C98,121 20,118 9,107Z"/>
+    <Path Data="M7,26 Q7,16 18,16 L48,16 C58,16 58,30 70,30 L117,30 Q128,30 128,41 L128,96 Q128,107 117,107 L18,107 Q7,107 7,96Z">
+      <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFBB34" Offset="0"/><GradientStop Color="#E8820E" Offset="1"/>
+      </LinearGradientBrush></Path.Fill>
+    </Path>
+    <Rectangle Canvas.Left="17" Canvas.Top="35" Width="101" Height="52" Fill="#FFF4D3" RadiusX="6" RadiusY="6"/>
+    <Rectangle Canvas.Left="22" Canvas.Top="40" Width="103" Height="53" Fill="White" RadiusX="6" RadiusY="6"/>
+    <Path Data="M6,55 Q5,45 17,45 L124,45 Q136,45 134,57 L127,99 Q126,109 115,109 L20,109 Q9,109 9,99Z" Stroke="#50EB9809" StrokeThickness="1">
+      <Path.Fill><LinearGradientBrush StartPoint="0.3,0" EndPoint="0.5,1">
+        <GradientStop Color="#FFE392" Offset="0"/><GradientStop Color="#FFD054" Offset=".35"/><GradientStop Color="#FFB52E" Offset="1"/>
+      </LinearGradientBrush></Path.Fill>
+    </Path>
+    <Path Data="M16,47 L123,47" Stroke="#FFF0C5" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+    <Path Data="M88,85 L88,75 A18,18 0 0 1 124,75 L124,85" Stroke="#183F86" StrokeThickness="10"/>
+    <Path Data="M88,84 L88,75 A18,18 0 0 1 124,75 L124,84" Stroke="#F5FAFF" StrokeThickness="6"/>
+    <Rectangle Canvas.Left="75" Canvas.Top="78" Width="62" Height="47" RadiusX="11" RadiusY="11" Fill="#153994"/>
+    <Rectangle Canvas.Left="75" Canvas.Top="76" Width="62" Height="46" RadiusX="11" RadiusY="11">
+      <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".6,1">
+        <GradientStop Color="#4990FF" Offset="0"/><GradientStop Color="#2054D2" Offset="1"/>
+      </LinearGradientBrush></Rectangle.Fill>
+    </Rectangle>
+    <Ellipse Canvas.Left="99" Canvas.Top="88" Width="14" Height="14" Fill="White"/>
+    <Rectangle Canvas.Left="103" Canvas.Top="97" Width="6" Height="13" RadiusX="3" RadiusY="3" Fill="White"/>
+  </Canvas>
+</Viewbox>

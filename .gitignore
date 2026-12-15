@@ -1,0 +1,14 @@
+.build/
+*.pdb
+*.exe
+*.lnk
+*.kunci/
+*.dll
+*.lib
+*.msix
+*.zip
+*.pfx
+*.key
+*.cer
+*.log
+.vs/
